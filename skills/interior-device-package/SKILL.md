@@ -37,9 +37,9 @@ node scripts/device_package.mjs check /path/to/device-source
 node scripts/device_package.mjs build /path/to/build-job.json
 ```
 
-目录外使用绝对脚本路径。运行需Node20+、Python3；复用同组`interior-home3d/scripts/vendor`锁定SDK 0.3.4制品，兼容旧源包，不另写Home3D验证器。持续效果需目标SDK至少0.3.4并声明`device.visual-cycles.v1`；消费者能力仍须另验。独立搬运本技能时用`--sdk-dir`指向兼容SDK制品目录。文件字段、job和工具边界见[设备包约定](references/package-contract.md)。
+目录外使用绝对脚本路径。运行需Node20+、Python3；复用同组`interior-home3d/scripts/vendor`锁定SDK 0.3.5制品，兼容旧源包，不另写Home3D验证器。持续效果需目标SDK至少0.3.4并声明`device.visual-cycles.v1`；消费者能力仍须另验。独立搬运本技能时用`--sdk-dir`指向兼容SDK制品目录。文件字段、job和工具边界见[设备包约定](references/package-contract.md)。
 
-工具检查文件清单、摘要和基础兼容，再由SDK校验GLB、合同、绑定和v4协议。build交付新的设备ZIP、测试工程及acceptance；可以装入既有v4，保留原对象、资源、光影及能力声明。不能完整表达的必需功能明确受阻，待执行器和消费者验证后扩展。
+工具整理 source 内的入口备份为 `.snapshot.json`，只保留根目录正式入口，并检查文件清单、摘要和基础兼容；check/build 还调用 SDK 预检最终设备 ZIP，再由 SDK 校验 GLB、合同、绑定和 v4 协议。build交付新的设备ZIP、测试工程及acceptance；可以装入既有v4，保留原对象、资源、光影及能力声明。不能完整表达的必需功能明确受阻，待执行器和消费者验证后扩展。
 
 交给方案中心做业务能力编排时，读[业务模板引用](references/business-template.md)。build job 的 `businessTemplate` 可按目标环境加模板 key 或 UUID 只读解析远端引用；源包已有 `requirementRef.templateKey` 时可只给环境。复用已有 `nb` 登录，解析结果写入新工程实例，产品选型和远端绑定证据另由业务流程处理。
 

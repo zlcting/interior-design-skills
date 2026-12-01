@@ -15,6 +15,8 @@ def archive(root, output, entry_digest):
     for row in json.loads(raw)['files']:
         name=row['path'];parts=name.split('/')
         if '\\' in name or any(p in ('','.','..')for p in parts):raise ValueError('Unsafe path')
+        if name in data:raise ValueError('Duplicate or self-referencing inventory: '+name)
+        if parts[-1]=='device-asset.json':raise ValueError('Nested device manifest; run seal to rename source snapshots: '+name)
         file=root/name
         if any((root.joinpath(*parts[:n])).is_symlink()for n in range(1,len(parts)+1)):raise ValueError('Symlink')
         content=file.read_bytes()

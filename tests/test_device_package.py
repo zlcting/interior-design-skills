@@ -46,6 +46,68 @@ class DevicePackageTests(unittest.TestCase):
         job={'assetDir':'source','outputDir':out,'placements':[{'instanceId':i,'floorId':'floor-test','roomId':'room-test','placement':'floor','position':[x,0,0]}for i,x in [('a',-1),('b',1)]],**extra}
         file=root/(out+'.json');self.write(file,job);return file
 
+    def test_seal_normalizes_source_manifest_snapshots_and_checks_final_zip(self):
+        with tempfile.TemporaryDirectory()as tmp:
+            root=Path(tmp);asset=self.fixture(root)
+            backup=asset/'source/baseline-config/device-asset.json';backup.parent.mkdir(parents=True)
+            original=(asset/'device-asset.json').read_bytes();backup.write_bytes(original)
+            model_before=(asset/'assets/model.glb').read_bytes()
+            sealed=self.run_tool('seal',asset)
+            renamed=backup.with_name('device-asset.snapshot.json')
+            self.assertEqual(sealed['renamedSnapshots'],[{'from':'source/baseline-config/device-asset.json','to':'source/baseline-config/device-asset.snapshot.json'}])
+            self.assertFalse(backup.exists());self.assertEqual(renamed.read_bytes(),original)
+            self.assertEqual((asset/'assets/model.glb').read_bytes(),model_before)
+            once=(asset/'device-asset.json').read_bytes();self.run_tool('seal',asset)
+            self.assertEqual((asset/'device-asset.json').read_bytes(),once)
+            self.assertEqual(self.run_tool('check',asset)['sourceImport']['status'],'passed')
+            report=self.run_tool('build',self.job(root))
+            self.assertEqual(report['sourceImport']['status'],'passed')
+            with zipfile.ZipFile(root/'out/test-device-1.0.0.device.zip')as z:
+                self.assertEqual([n for n in z.namelist()if n.endswith('device-asset.json')],['device-asset.json'])
+                self.assertEqual(z.read('source/baseline-config/device-asset.snapshot.json'),original)
+
+    def test_final_zip_import_gate_rejects_data_that_project_assembly_does_not_consume(self):
+        with tempfile.TemporaryDirectory()as tmp:
+            root=Path(tmp);asset=self.fixture(root);meta=json.loads((asset/'device-asset.json').read_text())
+            meta['extensions']={'test':{'password':'dummy-fixture-value'}};self.write(asset/'device-asset.json',meta)
+            self.run_tool('seal',asset)
+            self.assertIn('credentials',self.run_tool('build',self.job(root),False).lower())
+            self.assertFalse((root/'out').exists())
+
+    def test_snapshot_collision_is_rejected_before_any_source_is_changed(self):
+        with tempfile.TemporaryDirectory()as tmp:
+            root=Path(tmp);asset=self.fixture(root)
+            for directory in ['a','b']:
+                folder=asset/'source'/directory;folder.mkdir(parents=True)
+                (folder/'device-asset.json').write_bytes(b'original')
+            (asset/'source/b/device-asset.snapshot.json').write_bytes(b'existing snapshot')
+            before={str(p.relative_to(asset)):p.read_bytes()for p in asset.rglob('*')if p.is_file()}
+            self.assertIn('Snapshot destination already exists',self.run_tool('seal',asset,False))
+            self.assertEqual({str(p.relative_to(asset)):p.read_bytes()for p in asset.rglob('*')if p.is_file()},before)
+
+    def test_second_active_or_runtime_manifest_is_not_silently_renamed(self):
+        for location in ['other','source/runtime-entry']:
+            with self.subTest(location=location),tempfile.TemporaryDirectory()as tmp:
+                root=Path(tmp);asset=self.fixture(root)
+                backup=asset/location/'device-asset.json';backup.parent.mkdir(parents=True)
+                backup.write_bytes((asset/'device-asset.json').read_bytes())
+                if location.startswith('source/'):
+                    meta=json.loads((asset/'device-asset.json').read_text());meta['entries']['model']=str(backup.relative_to(asset));self.write(asset/'device-asset.json',meta)
+                before=(asset/'device-asset.json').read_bytes()
+                self.run_tool('seal',asset,False)
+                self.assertTrue(backup.exists());self.assertEqual((asset/'device-asset.json').read_bytes(),before)
+
+    def test_unprepared_manifest_is_rejected_by_check_and_low_level_archive(self):
+        with tempfile.TemporaryDirectory()as tmp:
+            root=Path(tmp);asset=self.fixture(root);meta=json.loads((asset/'device-asset.json').read_text())
+            backup=asset/'source/baseline/device-asset.json';backup.parent.mkdir(parents=True);backup.write_bytes(b'backup')
+            meta['files'].append({'path':'source/baseline/device-asset.json','byteSize':6,'digest':'sha256:'+hashlib.sha256(b'backup').hexdigest()});self.write(asset/'device-asset.json',meta)
+            self.assertIn('Nested device manifest',self.run_tool('check',asset,False))
+            self.run_tool('build',self.job(root),False);self.assertFalse((root/'out').exists())
+            entry='sha256:'+hashlib.sha256((asset/'device-asset.json').read_bytes()).hexdigest()
+            result=subprocess.run(['python3',str(SKILL/'scripts/archive_asset.py'),str(asset),str(root/'bad.zip'),entry],capture_output=True,text=True)
+            self.assertNotEqual(result.returncode,0);self.assertFalse((root/'bad.zip').exists())
+
     def test_build_is_deterministic_roundtrips_and_isolates_states(self):
         with tempfile.TemporaryDirectory()as tmp:
             root=Path(tmp);asset=self.fixture(root)
@@ -260,7 +322,7 @@ class DevicePackageTests(unittest.TestCase):
                 {'action':{'deviceId':'device-a','capabilityKey':'power','operation':'write','value':False}},
                 {'expectPendingTransitions':False,'expectBlockingTransitions':False}]
             report=self.run_tool('build',self.job(root,scenarios=[{'name':'continuous plus finite motion and handoff','steps':steps}]))
-            self.assertEqual(report['sdk']['version'],'0.3.4');self.assertEqual(report['continuousEffects']['status'],'passed')
+            self.assertEqual(report['sdk']['version'],'0.3.5');self.assertEqual(report['continuousEffects']['status'],'passed')
             self.assertEqual(len(report['continuousEffects']['checks']),2)
             self.assertTrue(all(c['stableHandoff']=='passed' for c in report['continuousEffects']['checks']))
             with zipfile.ZipFile(root/'out/validation.home3d')as z:self.assertIn('device.visual-cycles.v1',json.loads(z.read('package.json'))['requiredCapabilities'])
