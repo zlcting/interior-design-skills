@@ -9,6 +9,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {isDeepStrictEqual} from 'node:util';
 import {resolveTemplateReference} from './resolve_template.mjs';
+import {resolveProjectTemplateReferences} from './business_templates.mjs';
 import {instantiateBehavior,validateStateDescription,readDeviceState} from './device_state.mjs';
 import {SUPPORTED_SDK_VERSIONS,sdkAtLeast,checkContinuousAsset,verifyContinuousEffects} from './continuous_effects.mjs';
 
@@ -145,6 +146,8 @@ export function testProject(name){
 
 export async function assemble(asset,job,sdk){
   const capabilities=job.consumerCapabilities||sdk.CAPABILITIES;
+  assert(job.deliveryTarget===undefined||['offline','solution-center'].includes(job.deliveryTarget),'Unknown deliveryTarget');
+  if(job.deliveryTarget==='solution-center')assert(job.businessTemplate?.env,'Solution-center delivery requires an explicit businessTemplate.env');
   assert(sdkAtLeast(sdk.VERSION,asset.meta.target.sdkVersion),'Consumer SDK is older than asset target');
   let businessReference=null;
   if(job.businessTemplate){
@@ -179,13 +182,19 @@ export async function assemble(asset,job,sdk){
     const deviceId=place.deviceId||'device-'+place.instanceId;assert(!devices.instances.some(d=>d.id===deviceId),'Duplicate device id');
     project.instances.push({id:place.instanceId,name:place.name||asset.meta.name,kind:'device',resourceKey,floorId:place.floorId,roomId:place.roomId??null,regionId:null,materialKey:null,
       transform:{position:place.position,rotation:place.rotation||[0,0,0,1],size:place.size||def.defaultSize},visible:true,placement:place.placement,host:null,
-      extensions:{[NS]:{assetId:asset.meta.id,assetVersion:asset.meta.version},...(businessReference?{'org.houzzkit.device-template':businessReference}:{})}});
+      extensions:{[NS]:{assetId:asset.meta.id,assetVersion:asset.meta.version,...(asset.meta.requirementRef?.templateKey?{templateKey:asset.meta.requirementRef.templateKey}:{})},...(businessReference?{'org.houzzkit.device-template':businessReference}:{})}});
     devices.instances.push({id:deviceId,name:place.name||asset.meta.name,instanceId:place.instanceId,contractPath,contractDigest:digest,manualControlEnabled:true});
     for(const b of asset.template.bindings)presentation.bindings.push({deviceId,...structuredClone(b)});
     additions.push({instanceId:place.instanceId,deviceId});
     if(asset.behavior)newRules.push(...instantiateBehavior(asset.behavior,deviceId,asset.contract));
   }
   if(source){project.revision+=1;project.parentDigest=sha(source.entries['project.json']);if(job.name)project.projectMetadata.name=job.name;}
+  let businessDelivery=null;
+  if(job.businessTemplate?.env){
+    businessDelivery=await resolveProjectTemplateReferences({format:'v4',project,devices,contracts:{...(source?.contracts||{}),[digest]:asset.contract}},
+      {...(job.businessTemplateMap||{}),env:job.businessTemplate.env});
+    project.instances=businessDelivery.project.instances;
+  }
   const input={version:4,kind:'project',name:project.projectMetadata.name,producer:{name:'interior-device-package',version:'1.2.0'},project,resources,devices,presentation,entries,
     requiredCapabilities:[...new Set([...CORE,...(source?.manifest.requiredCapabilities||[]),...asset.meta.target.requiredCapabilities,...(asset.lighting?['model.lighting.v1']:[])])]};
   if(source?.experience||asset.behavior){
@@ -204,7 +213,8 @@ export async function assemble(asset,job,sdk){
   const parsed=await sdk.readPackage(bytes,{capabilities});assert.equal(sha(bytes),sha(await sdk.writePackage(input,{capabilities})),'Non-deterministic Home3D');
   if(source){
     assert.deepEqual(parsed.project.floors,source.project.floors);
-    assert.deepEqual(parsed.project.instances.slice(0,source.project.instances.length),source.project.instances);
+    const comparable=instances=>JSON.parse(JSON.stringify(instances)).map(i=>{if(businessDelivery&&i.extensions)delete i.extensions['org.houzzkit.device-template'];return i;});
+    assert.deepEqual(comparable(parsed.project.instances.slice(0,source.project.instances.length)),comparable(source.project.instances));
     for(const[p,b]of Object.entries(source.entries))if(!reserved.has(p))assert.deepEqual(parsed.entries[p],b,'Original payload changed: '+p);
     assert.deepEqual(parsed.devices.instances.slice(0,source.devices.instances.length),source.devices.instances);
     assert.deepEqual(parsed.presentation.bindings.slice(0,source.presentation.bindings.length),source.presentation.bindings);
@@ -263,6 +273,7 @@ export async function assemble(asset,job,sdk){
     protocol:'passed',deterministic:true,scope:'fixed geometry, simulation, core-v4 primitives and optional experience rules',
     sdkStateRead:asset.stateDescription?additions.map(a=>readDeviceState(sdk.createDemoRuntime(parsed),a.deviceId,asset.contract,asset.stateDescription)):'not-declared',behaviorRulesAdded:newRules.length,sourcePreservation:source?'passed':'not-requested',stateIsolation:isolation,stateIsolationChecks:isolationChecks,
     continuousEffects,scenarios:(job.scenarios||[]).map(s=>({name:s.name,status:'passed'})),consumerCapabilityCheck:job.consumerCapabilities?'passed':'not-reviewed',
+    businessTemplateDelivery:businessDelivery?.report||{status:'not-requested'},
     businessTemplate:businessReference?{status:'resolved-read-only',env:job.businessTemplate.env,reference:businessReference}:{status:'not-requested'},
     materialIsolation:'not-reviewed',geometryReview:'not-reviewed',editorReview:'not-reviewed',onlineSave:'not-reviewed',realHardware:'not-reviewed',additions}};
 }
