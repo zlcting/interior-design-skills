@@ -77,7 +77,7 @@ def white_document(config):
         'modelLightShadows': [],
         'shadowPolicy': {'enabled': True, 'update': 'on-change-before-frame', 'maxShadowedDirectionalLights': 1, 'maxShadowedPointLights': p['maxShadowedFixtures'], 'opaque': {'cast': True, 'receive': True}, 'transparent': {'cast': False, 'receive': False}, 'overrides': []},
         'contactAO': {'mode': 'baked-vertex', 'attribute': 'COLOR_0', 'valueColorSpace': 'linear', 'combine': 'multiply-base-color-once', 'runtimeStrength': 1, 'bakeProvenance': {'samples': ao['samples'], 'distanceM': ao['distanceM'], 'strength': ao['strength'], 'lightEmissionBaked': False}, 'onGeometryChange': 'keep-bake-and-report-stale'},
-        'ground': {'enabled': True, 'positionM': s['groundPosition'], 'sizeM': [max(c['boundsM'][2:]) * 10] * 2, 'color': s['ground'].lower(), 'roughness': 1, 'metallic': 0, 'castShadow': False, 'receiveShadow': True},
+        'ground': {'enabled': True, 'positionM': s['groundPosition'], 'sizeM': [max(c['boundsM'][2:]) * 10] * 2, 'color': s['ground'].lower(), 'roughness': 1, 'metallic': 0, 'castShadow': False, 'receiveShadow': False},
         'geometryPresentation': {'cutaway': False, 'frontWallFade': False, 'roomIsolation': False, 'outlines': False},
         'views': [{'id': key, 'name': v['name'], 'projection': 'orthographic', 'positionM': v['position'], 'targetM': v['target'], 'up': [0, 1, 0], 'verticalSpanM': v['width'] / aspect, 'nearM': .05, 'farM': max(160, p['frustum']['far'] * 2), 'aspectRatio': aspect} for key, v in c['views'].items()],
         'defaultViewId': c['defaultView'],
