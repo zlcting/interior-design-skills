@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {isDeepStrictEqual} from 'node:util';
-import {resolveTemplateReference} from './resolve_template.mjs';
+import {prepareSourceTemplate,sourceTemplate,TEMPLATE_SOURCE_NS} from './source_template.mjs';
 import {resolveProjectTemplateReferences} from './business_templates.mjs';
 import {instantiateBehavior,validateStateDescription,readDeviceState} from './device_state.mjs';
 import {SUPPORTED_SDK_VERSIONS,sdkAtLeast,checkContinuousAsset,verifyContinuousEffects} from './continuous_effects.mjs';
@@ -97,6 +97,7 @@ export async function loadAsset(directory){
   assert(ref&&typeof ref==='object','Missing requirementRef');
   if(ref.scopeStatus==='experimental')assert(typeof ref.reason==='string'&&ref.reason.trim(),'Experimental scope needs reason');
   else assert(scope.forms.some(v=>v.modelTypeId===ref.modelTypeId&&v.templateKey===ref.templateKey&&v.geometryKind===meta.geometryKind),'Shape is outside active scope');
+  sourceTemplate(meta);
   const declared=new Set();assert(Array.isArray(meta.files));
   for(const row of meta.files){
     relative(row.path);assert(row.path!=='device-asset.json'&&!declared.has(row.path),'Duplicate or self-referencing inventory');
@@ -149,15 +150,8 @@ export async function assemble(asset,job,sdk){
   assert(job.deliveryTarget===undefined||['offline','solution-center'].includes(job.deliveryTarget),'Unknown deliveryTarget');
   if(job.deliveryTarget==='solution-center')assert(job.businessTemplate?.env,'Solution-center delivery requires an explicit businessTemplate.env');
   assert(sdkAtLeast(sdk.VERSION,asset.meta.target.sdkVersion),'Consumer SDK is older than asset target');
-  let businessReference=null;
-  if(job.businessTemplate){
-    const config=job.businessTemplate;
-    assert(typeof config==='object'&&!Array.isArray(config)&&Object.keys(config).every(k=>['env','templateKey','templateId'].includes(k)),'businessTemplate accepts only env and templateKey or templateId');
-    const query={...config},declaredKey=asset.meta.requirementRef?.templateKey;
-    if(!query.templateKey&&!query.templateId)query.templateKey=declaredKey;
-    businessReference=await resolveTemplateReference(query);
-    if(declaredKey)assert.equal(businessReference.templateKey,declaredKey,'Business template differs from the asset requirementRef.templateKey');
-  }
+  const pinned=sourceTemplate(asset.meta),businessReference=pinned?.reference;
+  if(job.businessTemplate)assert(pinned,'Prepare a frozen device source template before assembly');
 
   const source=job.basePackage?await sdk.readPackage(await fs.readFile(job.basePackage),{capabilities}):null;
   if(source)assert.equal(source.format,'v4','Only standard v4 base projects supported');
@@ -182,7 +176,7 @@ export async function assemble(asset,job,sdk){
     const deviceId=place.deviceId||'device-'+place.instanceId;assert(!devices.instances.some(d=>d.id===deviceId),'Duplicate device id');
     project.instances.push({id:place.instanceId,name:place.name||asset.meta.name,kind:'device',resourceKey,floorId:place.floorId,roomId:place.roomId??null,regionId:null,materialKey:null,
       transform:{position:place.position,rotation:place.rotation||[0,0,0,1],size:place.size||def.defaultSize},visible:true,placement:place.placement,host:null,
-      extensions:{[NS]:{assetId:asset.meta.id,assetVersion:asset.meta.version,...(asset.meta.requirementRef?.templateKey?{templateKey:asset.meta.requirementRef.templateKey}:{})},...(businessReference?{'org.houzzkit.device-template':businessReference}:{})}});
+      extensions:{[NS]:{assetId:asset.meta.id,assetVersion:asset.meta.version,...(asset.meta.requirementRef?.templateKey?{templateKey:asset.meta.requirementRef.templateKey}:{})},...(businessReference?{'org.houzzkit.device-template':structuredClone(businessReference),[TEMPLATE_SOURCE_NS]:{schema:'houzzkit.device-template-source.v1',environment:pinned.environment}}:{})}});
     devices.instances.push({id:deviceId,name:place.name||asset.meta.name,instanceId:place.instanceId,contractPath,contractDigest:digest,manualControlEnabled:true});
     for(const b of asset.template.bindings)presentation.bindings.push({deviceId,...structuredClone(b)});
     additions.push({instanceId:place.instanceId,deviceId});
@@ -274,16 +268,18 @@ export async function assemble(asset,job,sdk){
     sdkStateRead:asset.stateDescription?additions.map(a=>readDeviceState(sdk.createDemoRuntime(parsed),a.deviceId,asset.contract,asset.stateDescription)):'not-declared',behaviorRulesAdded:newRules.length,sourcePreservation:source?'passed':'not-requested',stateIsolation:isolation,stateIsolationChecks:isolationChecks,
     continuousEffects,scenarios:(job.scenarios||[]).map(s=>({name:s.name,status:'passed'})),consumerCapabilityCheck:job.consumerCapabilities?'passed':'not-reviewed',
     businessTemplateDelivery:businessDelivery?.report||{status:'not-requested'},
-    businessTemplate:businessReference?{status:'resolved-read-only',env:job.businessTemplate.env,reference:businessReference}:{status:'not-requested'},
+    businessTemplate:businessReference?{status:'inherited-from-device-source',env:pinned.environment,reference:businessReference}:{status:'not-requested'},
     materialIsolation:'not-reviewed',geometryReview:'not-reviewed',editorReview:'not-reviewed',onlineSave:'not-reviewed',realHardware:'not-reviewed',additions}};
 }
 
-export async function inspectSourceArchive(directory,entryDigest,sdk){
+export async function inspectSourceArchive(directory,entryDigest,sdk,preparedMeta){
   assert(typeof sdk.inspectDeviceAssetPackage==='function','SDK device archive inspection is required');
   const temporary=await fs.mkdtemp(path.join(os.tmpdir(),'interior-device-import-'));
   try{
     const file=path.join(temporary,'asset.device.zip');
-    execFileSync('python3',[path.join(HERE,'archive_asset.py'),directory,file,entryDigest],{stdio:'pipe'});
+    const args=[path.join(HERE,'archive_asset.py'),directory,file,entryDigest];
+    if(preparedMeta){const manifest=path.join(temporary,'prepared-manifest.json');await fs.writeFile(manifest,JSON.stringify(preparedMeta,null,2)+'\n');args.push(manifest);}
+    execFileSync('python3',args,{stdio:'pipe'});
     const bytes=await fs.readFile(file),inspection=await sdk.inspectDeviceAssetPackage(bytes);
     return{bytes,inspection};
   }finally{await fs.rm(temporary,{recursive:true,force:true});}
@@ -296,14 +292,18 @@ export async function build(jobFile,sdkInfo){
   const realAsset=await fs.realpath(job.assetDir);
   job.outputDir=path.join(await fs.realpath(path.dirname(job.outputDir)),path.basename(job.outputDir));
   assert(job.outputDir!==realAsset&&!job.outputDir.startsWith(realAsset+path.sep),'Output cannot be inside asset source');
-  const asset=await loadAsset(job.assetDir);
+  const original=await loadAsset(job.assetDir);
+  assert(job.deliveryTarget===undefined||['offline','solution-center'].includes(job.deliveryTarget),'Unknown deliveryTarget');
+  if(job.deliveryTarget==='solution-center')assert(job.businessTemplate?.env,'Solution-center delivery requires an explicit businessTemplate.env');
+  const asset=await prepareSourceTemplate(original,job.businessTemplate);
   if(asset.stateful){
     assert(job.placements?.length>=2,'State simulation delivery requires two instances');
     assert(job.scenarios?.some(s=>s.steps?.some(step=>step.expect)),'State simulation delivery requires SDK state assertions');
     if(asset.contract.presentation.effects.length)assert(job.scenarios.some(s=>s.steps?.some(step=>step.expectEffect)),'State simulation delivery requires effect assertions');
   }
+  // Validate the actual enriched standalone ZIP before any project assembly or output write.
+  const sourceArchive=await inspectSourceArchive(job.assetDir,sha(original.raw),sdkInfo.sdk,asset===original?undefined:asset.meta);
   const result=await assemble(asset,job,sdkInfo.sdk);
-  const sourceArchive=await inspectSourceArchive(job.assetDir,sha(asset.raw),sdkInfo.sdk);
   result.report.sourceImport={status:'passed',sdkVersion:sdkInfo.sdk.VERSION,assetId:sourceArchive.inspection.assetId,schema:sourceArchive.inspection.schema};
   await fs.mkdir(job.outputDir); // EEXIST is deliberate: never replace a delivery.
   const zip=path.join(job.outputDir,asset.meta.id+'-'+asset.meta.version+'.device.zip');

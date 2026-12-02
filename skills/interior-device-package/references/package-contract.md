@@ -29,6 +29,7 @@ device-source/
 | id/version/name | id以字母开始、最多128位，由字母数字及`_.:-`组成；版本x.y.z，不覆盖发布版本 |
 | deviceType/geometryKind | 设备类型；fixed/procedural/path |
 | requirementRef | modelTypeId和templateKey对应scope.json；超出首批时scopeStatus=experimental并写reason |
+| extensions | 面向业务的设备 ZIP 在 `org.houzzkit.device-template` 固定完整引用，在 `org.houzzkit.device-template-source` 记录环境；格式及迁移见[业务模板引用](business-template.md) |
 | entries | model/contract/bindings/rig/statePolicy/effects/sources/preview指向对应文件；新交互包加stateDescription，规则加behavior |
 | target | packageVersion=4、sdkVersion支持0.3.0—0.3.5、profile=core-v4；持续效果至少0.3.4且requiredCapabilities含device.visual-cycles.v1；客户端验收另锁定能力 |
 | requiredFeatures | `{id,version}`数组；version=1的device.static、light.power、light.brightness、curtain.position、curtain.stop，以及新交互包的device.state-simulation、通用效果的sdk-core-effects |
@@ -76,7 +77,7 @@ scenarios含name和steps；每步可提供action（deviceId及完整scope/capabi
 
 check 与 build 都临时打包最终 ZIP，调用锁定 SDK 的 `inspectDeviceAssetPackage` 做真实导入预检；通过后才写交付目录，并在 acceptance.sourceImport 记录结果。Home3D 装配检查不能代替独立设备 ZIP 检查，SDK 通过也不等同于目标系统已部署或在线验收。
 
-输出`<id>-<version>.device.zip`、validation.home3d、acceptance.json。合并既有工程时保留原必需能力、资源、合同、experience和rendering，重绑定projectDigest，并给新模型灯声明阴影策略。
+输出`<id>-<version>.device.zip`、validation.home3d、acceptance.json。业务交付先在设备 ZIP 入口写入完整模板引用，再由装配继承；原 `assetDir` 不改写，验收 `entryDigest` 对应交付 ZIP 的入口。复用时解包该 ZIP 并将目录作为新 job 的 `assetDir`。合并既有工程时保留原必需能力、资源、合同、experience和rendering，重绑定projectDigest，并给新模型灯声明阴影策略。
 
 依赖同组interior-home3d的锁定SDK制品；独立部署可运行：
 

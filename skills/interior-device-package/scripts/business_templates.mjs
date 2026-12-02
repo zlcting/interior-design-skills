@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {resolveTemplateReference} from './resolve_template.mjs';
+import {resolveTemplateReference,assertPinnedTemplateReference} from './resolve_template.mjs';
 
 export const TEMPLATE_REFERENCE_NS='org.houzzkit.device-template';
+export const TEMPLATE_SOURCE_NS='org.houzzkit.device-template-source';
 const sourceNamespaces=['org.houzzkit.interior-device','org.houzzkit.interior'];
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
 function declared(instance,key){
@@ -27,6 +28,8 @@ export async function resolveProjectTemplateReferences(pkg,config,resolve=resolv
     const instance=byId.get(device.instanceId);assert(instance,'Missing device instance '+device.instanceId);
     const contract=pkg.contracts[device.contractDigest];assert(contract,'Missing frozen device contract '+device.id);
     const assetId=declared(instance,'assetId'),previous=instance.extensions?.[TEMPLATE_REFERENCE_NS];
+    const provenance=instance.extensions?.[TEMPLATE_SOURCE_NS];
+    if(provenance)assert(previous&&provenance.schema==='houzzkit.device-template-source.v1'&&provenance.environment===config.env,'Target environment differs from frozen source for '+instance.id);
     const keys=[];
     for(const [group,id] of [['instances',instance.id],['assets',assetId],['contracts',contract.id]]){
       if(id&&Object.hasOwn(config[group]||{},id)){used[group].add(id);keys.push(config[group][id]);}
@@ -39,7 +42,7 @@ export async function resolveProjectTemplateReferences(pkg,config,resolve=resolv
     if(!cache.has(key))cache.set(key,Promise.resolve(resolve({env:config.env,templateKey:key})));
     const reference=await cache.get(key);
     assert(reference.templateKey===key,'Resolved a different template key');
-    if(previous)assert(previous.templateId===reference.templateId&&previous.purpose==='experienceSimulation'&&previous.schema===reference.schema,'Existing template identity differs for '+instance.id);
+    if(previous)assertPinnedTemplateReference(previous,reference,instance.id);
     instance.extensions={...instance.extensions,[TEMPLATE_REFERENCE_NS]:reference};
     records.push({instanceId:instance.id,deviceId:device.id,assetId:assetId||null,contractId:contract.id,reference});
   }

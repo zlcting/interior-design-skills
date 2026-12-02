@@ -1,81 +1,95 @@
-# 业务模板引用与远端查询
+# 业务模板引用：源包冻结、装配继承
 
-用于把生成的 Home3D 工程交给方案中心做能力编排。标准便携合同、模型和效果绑定仍由设备源包提供；这里查询业务模板身份，不编译或覆盖便携合同，也不选择实际产品或硬件。
+用于面向方案中心的设备资产交付。设备能力、状态、模型和效果由源包提供；正式模板引用标识业务模板身份，不代替真实产品选型，也不把 `demo*` 命令变成正式硬件能力。
 
-## 在业务系统查看
+## 生成独立设备包
 
-开发环境：[资源中心 → 设备模版管理](https://dev.houzzkit.com/operational/admin/ka7zm6nhe7n)。模板详情中的“源模版 UUID”是模板 ID，“模版 key”是语义标识，来源信息中还有发布 ID。不同环境应分别查询，不从名称猜 UUID。
-
-## 推荐输入
-
-离线测试可以省略 `businessTemplate`；方案中心交付使用 `deliveryTarget: "solution-center"`，必须提供 `businessTemplate.env`。给定目标 `nb` 环境和 **templateKey 或 templateId 之一**，工具通过已配置的 nb 登录只读查询 `plugins_pm_device_templates:list`。
+新业务交付 job 使用：
 
 ```json
 {
+  "assetDir": "./lamp-source",
+  "outputDir": "./lamp-delivery",
+  "deliveryTarget": "solution-center",
   "businessTemplate": {
     "env": "houzzkit-dev",
     "templateKey": "lighting.light.general"
+  },
+  "placements": [
+    {"instanceId":"lamp-a","floorId":"floor-test","roomId":"room-test","placement":"floor","position":[-1,0,0]},
+    {"instanceId":"lamp-b","floorId":"floor-test","roomId":"room-test","placement":"floor","position":[1,0,0]}
+  ]
+}
+```
+
+状态模拟源包仍须按[设备包约定](package-contract.md)提供状态/效果场景断言。源包已有 `requirementRef.templateKey` 或完整冻结引用时，`businessTemplate` 只需给 `env`；首次解析可明确给 templateKey 或 templateId 之一，不能按名称猜 UUID。
+
+build 复用已配置的 nb 登录，只读查询目标环境 `plugins_pm_device_templates:list`，要求唯一、启用、未归档且有有效发布来源。随后先生成完整设备 ZIP 并调用锁定 SDK 的 `inspectDeviceAssetPackage` 检查，再装配验证工程，全部通过后才创建输出目录。
+
+独立 `<id>-<version>.device.zip` 的 `device-asset.json` 包含：
+
+```json
+{
+  "requirementRef": {"templateKey":"lighting.light.general"},
+  "extensions": {
+    "org.houzzkit.device-template": {
+      "schema":"houzzkit.device-template-reference.v1",
+      "templateId":"<远端源模板 UUID>",
+      "templateKey":"lighting.light.general",
+      "publicationId":"sha256:<远端模板发布摘要>",
+      "purpose":"experienceSimulation"
+    },
+    "org.houzzkit.device-template-source": {
+      "schema":"houzzkit.device-template-source.v1",
+      "environment":"houzzkit-dev"
+    }
   }
 }
 ```
 
-设备源已声明 `requirementRef.templateKey` 时，可以只提供：
+这些是设备源入口的业务元数据，不向 SDK 的 model.json 或 device-contract.json 增加私有字段。publicationId 是正式模板来源发布，不是设备 ZIP 自身版本或便携合同摘要；环境字段是显式 nb 环境名，不包含地址、账号或 token。
 
-```json
-{ "businessTemplate": { "env": "houzzkit-dev" } }
-```
+原 assetDir 全部文件保持不变；完整元数据写入本次新交付 ZIP，能力合同、模型、纹理和文件清单保持原字节。验收 entryDigest 对应实际交付 ZIP 的入口。复用应解包新 ZIP，不能继续把未补齐的旧 assetDir 当成已冻结源。
 
-工具将使用这个已声明的 key，不按设备名称猜测。如果显式给出模板 UUID，查询结果的 key 仍必须与设备源声明一致；确需更换能力模板，应先审查并更新源包及其合同，不用参数掩盖不匹配。
+纯离线资产制作可显式使用 `deliveryTarget: "offline"`；没有正式引用时只证明离线模拟，不标为业务就绪。未指定 deliveryTarget 的旧 job 保留原离线兼容行为。
 
-离线任务不填 `businessTemplate` 时，原有独立设备制作和离线模拟行为保持不变；不能把这种输出标为业务编排就绪。当前环境必须显式指定；账号、token、地址不放入 job 或包。`nb` 不在 PATH 时，操作者可用 `NB_BIN` 指定本机 CLI 路径。
+## 装配与固定版本
 
-## 单独查询
+将解包后的设备 ZIP 目录作为新 job 的 assetDir。实例从源入口继承完整引用和环境来源，能力合同仍按原摘要冻结。无需在每次放置时重新指定模板 UUID。
 
-```sh
-node scripts/resolve_template.mjs --env houzzkit-dev --template-key lighting.light.general
-node scripts/resolve_template.mjs --env houzzkit-dev --template-id 3a30d06a-6f9a-513b-9b29-fed46b1147ae
-```
+- 纯离线重复装配不查询目录，保留源包固定引用，保证可复现。
+- 交付方案中心时给目标环境，校验 UUID、key、publicationId 均与冻结引用一致，不把查询结果替换成新版本。
+- 目标环境、模板身份或发布摘要变化时停止输出。需要迁移时，复制到新源目录、递增设备 version，审查并移除新副本的两个旧业务扩展，再提供明确的新环境/模板重新生成。原源包与旧交付 ZIP 保留；仅更改 job 参数不能重新绑定已冻结包。
+- 最终工程全部设备均须覆盖。已有整屋中的固定引用只校验、不静默升级；没有引用的历史实例可按下节的精确映射补齐。
 
-可加 `--output /path/to/new-reference.json` 保存查询结果，已有文件不会覆盖。CLI 需要现有有效登录和模板读取权限；若失败，核对 `nb env` 与登录状态后再查询，不把凭据写入技能。
+业务系统应用 Home3D 时再核对可访问目录里的 UUID、key、发布来源及启用状态，映射为方案设备的 deviceTemplateId，并通过现有流程保存绑定证据。技能不改业务库、不发布模板、不关联真实硬件。
 
-工具要求精确唯一、启用、未归档且有正式发布来源的模板，返回：
+本技能 build 的装配路径保证继承；SDK 的设备 ZIP 检查仅证明协议可导入，不表示任意版本编辑器的直接导入/预览路径会透传自定义扩展。当前 SDK 0.3.5 的预览装配不传递这些业务扩展；直接导入该路径需要消费者另行接入。业务交付使用本技能产出的标准 validation.home3d，并另做目标编辑器保存/导出往返验收。
 
-```json
-{
-  "schema": "houzzkit.device-template-reference.v1",
-  "templateId": "<远端源模版 UUID>",
-  "templateKey": "lighting.light.general",
-  "publicationId": "sha256:<远端发布摘要>",
-  "purpose": "experienceSimulation"
-}
-```
-
-构建时写入新增设备实例的 `extensions["org.houzzkit.device-template"]`，验收记录保存目标环境及解析结果。独立 `.device.zip` 保持可复用源包；生成的 `.home3d` 带业务引用。查询失败不会生成替代 UUID、选择相似模板或输出关联成功。
-
-## 与业务系统的边界
-
-包里的引用只是输入。方案中心导入时会核对可访问目录中的模板 UUID、key、来源发布及启用状态；绑定证据由业务端刷新并保存。技能不代替这一步，也不自动导入、修改远端数据或发布方案。正式能力合同、便携合同和真实产品型号是不同身份，不能仅因名称相同而等同。
-
-
-## 整屋交付及已有包补齐
-
-build 提供 `businessTemplate.env` 时会自动核对最终工程的全部设备，而非仅新增实例；历史基础包可用 `businessTemplateMap` 提供下述instances/assets/contracts选择器。独立修复已有整屋包时执行：
+## 历史整屋包补齐
 
 ```sh
 node scripts/business_templates.mjs --input original.home3d --config target.json --output business-ready.home3d
 ```
 
-`target.json` 使用明确目标环境，工具优先核对实例已有引用和源元数据中的 `templateKey`；历史包可以提供精确选择器：
-
 ```json
 {
-  "env": "houzzkit-dev",
-  "instances": {"instance-a": "lighting.light.general"},
-  "assets": {"source-asset-id": "openings-shading.curtain.curtain"},
-  "contracts": {"source-contract-id": "climate-air.air-conditioning.room-ac"}
+  "env":"houzzkit-dev",
+  "instances":{"instance-a":"lighting.light.general"},
+  "assets":{"source-asset-id":"openings-shading.curtain.curtain"},
+  "contracts":{"source-contract-id":"climate-air.air-conditioning.room-ac"}
 }
 ```
 
-选择器分别匹配原实例ID、源命名空间的assetId、冻结合同id；不是名称模糊匹配。同一实例的所有已声明key须一致，未覆盖设备、未使用的选择器、不可访问模板或身份冲突均停止输出。源key会由build保留在实例的源命名空间，后续批量补齐只需给环境。同类模板只查询一次。工具写新文件，保留原几何/资源/合同/动作/光影，仅重绑定工程摘要及清单。
+选择器匹配原实例 ID、源命名空间 assetId 或冻结合同 id，不做名称模糊匹配。工具核对已有引用及源 templateKey；同一实例全部声明须一致，缺失、冲突、无效或未使用映射均停止输出。已有引用的发布摘要也必须一致。输出为新文件，保留原几何、资源、合同、动作和光影。
 
-完整业务引用和包内便携能力都须经编辑器保存、复制、导出及再导入核对。方案中心的模型模拟能力应从服务器验证的包内合同解析，`demo*`命令不能假装为正式硬件模板能力；正式引用不表示真实产品已选型或真实控制已接通。保留全部演示动作时，保存和发布继续执行SDK预检。
+## 查询与定位
+
+[DEV 设备模板管理](https://dev.houzzkit.com/operational/admin/ka7zm6nhe7n) 中，“源模板 UUID”是模板 ID，模板 key 是语义标识。单独查询：
+
+```sh
+node scripts/resolve_template.mjs --env houzzkit-dev --template-key lighting.light.general
+node scripts/resolve_template.mjs --env houzzkit-dev --template-id <源模板UUID>
+```
+
+`--output /new-reference.json` 可保存查询结果且不覆盖已有文件；已有有效登录和模板读取权限是前提。NB_BIN 可指定 nb 路径；查询失败不生成替代 UUID 或标记成功。
