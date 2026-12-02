@@ -197,6 +197,34 @@ class DevicePackageTests(unittest.TestCase):
             self.run_tool('build',self.job(root,'alias/delivery'),False);self.assertFalse((asset/'delivery').exists())
 
 
+    def test_solution_center_delivery_rejects_missing_target_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.fixture(root)
+            error=self.run_tool('build',self.job(root,deliveryTarget='solution-center'),False)
+            self.assertIn('explicit businessTemplate.env',error)
+            self.assertFalse((root/'out').exists())
+
+    def test_business_delivery_covers_existing_and_new_devices_automatically(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);self.fixture(root)
+            self.run_tool('build',self.job(root,'original'))
+            row={'id':'8f8d5eaf-0a29-5e14-81f0-7da335a39c30','key':'lighting.light.general','name':'Fixture reference','sourcePublicationId':'sha256:'+'a'*64,'enabled':True,'archived':False}
+            fake=root/'fake-nb';fake.write_text('#!/usr/bin/env node\nprocess.stdout.write('+json.dumps(json.dumps({'data':[row],'meta':{'count':1}}))+');\n');fake.chmod(0o755)
+            placements=[{'instanceId':i,'floorId':'floor-test','roomId':'room-test','placement':'floor','position':[x,0,1]} for i,x in [('new-a',-1),('new-b',1)]]
+            options={'deliveryTarget':'solution-center','businessTemplate':{'env':'fixture','templateKey':row['key']},'basePackage':'original/validation.home3d','placements':placements}
+            missing=self.job(root,'missing',**options)
+            result=subprocess.run([NODE,str(TOOL),'build',str(missing)],env={**os.environ,'NB_BIN':str(fake)},capture_output=True,text=True)
+            self.assertNotEqual(result.returncode,0);self.assertIn('Missing declared template key',result.stderr);self.assertFalse((root/'missing').exists())
+            job=self.job(root,'bound',businessTemplateMap={'assets':{'test-device':row['key']}},**options)
+            result=subprocess.run([NODE,str(TOOL),'build',str(job)],env={**os.environ,'NB_BIN':str(fake)},capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            report=json.loads(result.stdout);self.assertEqual(report['businessTemplateDelivery']['deviceCount'],4)
+            with zipfile.ZipFile(root/'bound/validation.home3d') as z:
+                project=json.loads(z.read('project.json'));self.assertEqual(len(project['instances']),4)
+                for instance in project['instances']:
+                    ref=instance['extensions']['org.houzzkit.device-template'];self.assertEqual(ref['templateId'],row['id']);self.assertEqual(ref['publicationId'],row['sourcePublicationId'])
+            self.assertEqual(report['sourcePreservation'],'passed')
+
     def stateful_fixture(self, root):
         asset=self.fixture(root)
         contract=json.loads((asset/'device-contract.json').read_text())

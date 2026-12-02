@@ -124,3 +124,10 @@ SDK 0.3.1的 `applySoftStudioPreset` 是新白模Home3D包的光影参数来源�
 显式作者模板、已有包及独立HTML仍保留其声明参数，不因为升级SDK隐式覆盖。升级已有工程应在副本中显式应用预设、写成新包并核对几何和资源未变。
 
 Three.js客户端可从 `@houzzkit/home3d-package/rendering-three` 复用 `ThreeRenderingStudio`，统一环境、VSM、MSAA、曝光、色彩管理及参考捕获；核心reader/writer仍可离线运行。非Three客户端须实现包声明的同等管线并进行图像验收。实时柔影不等同于Cycles面积光源，不将原离线图标注为新客户端截图。SDK构建与类型入口随版本制品分发，不能只复制查看器中的光强参数。
+
+
+## 带设备的业务交付
+
+本导出器生成结构与静态家具后，显式设备合同由interior-device-package装配。目标为方案中心时，装配job声明 `deliveryTarget: "solution-center"` 和 `businessTemplate.env`；最后使用该技能 `business_templates.mjs` 对全部设备解析/核对业务引用。完整模板引用存于 `instances[].extensions["org.houzzkit.device-template"]`，包含schema、templateId、templateKey、publicationId和purpose，不能只把key留在源包中。
+
+实际编辑器保存和标准v4导出须保留原实例引用，复制便携设备时继承同一来源引用；不能按资源外观重新猜模板。返回源文件与正式引用覆盖清单，SDK校验、业务模拟能力预检和目标方案实际保存分别记录。包内能力定义继续负责模型模拟，完整业务引用继续负责目录身份，不将模拟命令补造到正式模板。
