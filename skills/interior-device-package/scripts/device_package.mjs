@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import os from 'node:os';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
@@ -46,16 +47,44 @@ async function inventory(directory){
   assert(!(await fs.lstat(directory)).isSymbolicLink(),'Asset root cannot be a symlink');
   await walk(directory);return files;
 }
+function snapshotRenames(files,meta){
+  const renames=[];
+  for(const name of files.keys())if(name!=='device-asset.json'&&path.posix.basename(name)==='device-asset.json'){
+    assert(name.startsWith('source/'),'Additional device entry outside source/: '+name);
+    assert(!Object.values(meta.entries||{}).includes(name),'Runtime entry cannot be renamed as a source snapshot: '+name);
+    const target=name.slice(0,-'device-asset.json'.length)+'device-asset.snapshot.json';
+    assert(!files.has(target),'Snapshot destination already exists: '+target);
+    renames.push({from:name,to:target});
+  }
+  return renames;
+}
+function requireSingleEntry(files){
+  for(const name of files.keys())assert(name==='device-asset.json'||path.posix.basename(name)!=='device-asset.json','Nested device manifest: '+name+'; run seal to name source backups as device-asset.snapshot.json');
+}
 export async function seal(directory){
-  const files=await inventory(directory),meta=JSON.parse(files.get('device-asset.json'));
+  const files=await inventory(directory),raw=files.get('device-asset.json');assert(raw,'Missing root device-asset.json');
+  const meta=JSON.parse(raw);
   assert.equal(meta.schema,'home3d.device-asset.v1','Migrate demo format explicitly before sealing');
+  const renames=snapshotRenames(files,meta),completed=[],addedCapabilities=[];
+  if(meta.entries?.behavior&&Array.isArray(meta.target?.requiredCapabilities)&&!meta.target.requiredCapabilities.includes('experience.references.v1')){
+    meta.target.requiredCapabilities.push('experience.references.v1');addedCapabilities.push('experience.references.v1');
+  }
+  for(const row of renames){files.set(row.to,files.get(row.from));files.delete(row.from);}
   meta.files=[...files].filter(([p])=>p!=='device-asset.json').sort(([a],[b])=>a<b?-1:a>b?1:0)
     .map(([p,b])=>({path:p,byteSize:b.length,digest:sha(b)}));
-  await fs.writeFile(path.join(directory,'device-asset.json'),JSON.stringify(meta,null,2)+'\n');
-  return{status:'sealed-not-validated',files:meta.files.length};
+  const staged=path.join(await fs.mkdtemp(path.join(directory,'.seal-')),'manifest.json');
+  try{
+    await fs.writeFile(staged,JSON.stringify(meta,null,2)+'\n',{flag:'wx'});
+    for(const row of renames){await fs.rename(path.join(directory,row.from),path.join(directory,row.to));completed.push(row);}
+    await fs.rename(staged,path.join(directory,'device-asset.json'));
+  }catch(error){
+    for(const row of completed.reverse())await fs.rename(path.join(directory,row.to),path.join(directory,row.from));
+    throw error;
+  }finally{await fs.rm(path.dirname(staged),{recursive:true,force:true});}
+  return{status:'sealed-not-validated',files:meta.files.length,renamedSnapshots:renames,addedCapabilities};
 }
 export async function loadAsset(directory){
-  const files=await inventory(directory),raw=files.get('device-asset.json');assert(raw,'Missing device-asset.json');
+  const files=await inventory(directory),raw=files.get('device-asset.json');assert(raw,'Missing device-asset.json');requireSingleEntry(files);
   const meta=JSON.parse(raw);assert.equal(meta.schema,'home3d.device-asset.v1');assert.equal(meta.specVersion,'1.0.0-draft');
   assert(/^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/.test(meta.id),'Invalid asset id');assert(/^\d+\.\d+\.\d+$/.test(meta.version),'Invalid version');
   assert(typeof meta.name==='string'&&meta.name.trim()&&typeof meta.deviceType==='string'&&meta.deviceType.trim(),'Missing name/deviceType');
@@ -103,7 +132,7 @@ export async function loadAsset(directory){
   const stateful=meta.requiredFeatures.some(f=>f.id==='device.state-simulation');
   if(stateful)assert(stateDescription,'State simulation requires entries.stateDescription');
   if(stateDescription)validateStateDescription(contract,stateDescription);
-  if(behavior){assert(stateful,'Behavior rules require device.state-simulation');instantiateBehavior(behavior,'check-device',contract);}
+  if(behavior){assert(stateful,'Behavior rules require device.state-simulation');assert(meta.target.requiredCapabilities.includes('experience.references.v1'),'Behavior template requires experience.references.v1; run seal to refresh derived capabilities');instantiateBehavior(behavior,'check-device',contract);}
   checkContinuousAsset(meta,contract,stateful);
   return{meta,raw,files,model,contract,template,rig,lighting,stateDescription,behavior,stateful,contractBytes:files.get(meta.entries.contract)};
 }
@@ -238,6 +267,17 @@ export async function assemble(asset,job,sdk){
     materialIsolation:'not-reviewed',geometryReview:'not-reviewed',editorReview:'not-reviewed',onlineSave:'not-reviewed',realHardware:'not-reviewed',additions}};
 }
 
+export async function inspectSourceArchive(directory,entryDigest,sdk){
+  assert(typeof sdk.inspectDeviceAssetPackage==='function','SDK device archive inspection is required');
+  const temporary=await fs.mkdtemp(path.join(os.tmpdir(),'interior-device-import-'));
+  try{
+    const file=path.join(temporary,'asset.device.zip');
+    execFileSync('python3',[path.join(HERE,'archive_asset.py'),directory,file,entryDigest],{stdio:'pipe'});
+    const bytes=await fs.readFile(file),inspection=await sdk.inspectDeviceAssetPackage(bytes);
+    return{bytes,inspection};
+  }finally{await fs.rm(temporary,{recursive:true,force:true});}
+}
+
 export async function build(jobFile,sdkInfo){
   const base=path.dirname(path.resolve(jobFile)),job=await read(jobFile);
   const resolve=v=>path.resolve(base,v);job.assetDir=resolve(job.assetDir);job.outputDir=resolve(job.outputDir);
@@ -252,9 +292,11 @@ export async function build(jobFile,sdkInfo){
     if(asset.contract.presentation.effects.length)assert(job.scenarios.some(s=>s.steps?.some(step=>step.expectEffect)),'State simulation delivery requires effect assertions');
   }
   const result=await assemble(asset,job,sdkInfo.sdk);
+  const sourceArchive=await inspectSourceArchive(job.assetDir,sha(asset.raw),sdkInfo.sdk);
+  result.report.sourceImport={status:'passed',sdkVersion:sdkInfo.sdk.VERSION,assetId:sourceArchive.inspection.assetId,schema:sourceArchive.inspection.schema};
   await fs.mkdir(job.outputDir); // EEXIST is deliberate: never replace a delivery.
   const zip=path.join(job.outputDir,asset.meta.id+'-'+asset.meta.version+'.device.zip');
-  execFileSync('python3',[path.join(HERE,'archive_asset.py'),job.assetDir,zip,sha(asset.raw)],{stdio:'pipe'});
+  await fs.writeFile(zip,sourceArchive.bytes,{flag:'wx'});
   await fs.writeFile(path.join(job.outputDir,'validation.home3d'),result.bytes,{flag:'wx'});
   result.report.sourceZipDigest=sha(await fs.readFile(zip));result.report.sdk={version:sdkInfo.sdk.VERSION,bundleSha256:sdkInfo.manifest.bundleSha256};
   await fs.writeFile(path.join(job.outputDir,'acceptance.json'),JSON.stringify(result.report,null,2)+'\n',{flag:'wx'});
@@ -274,6 +316,8 @@ if(invokedFile===fileURLToPath(import.meta.url)){
       else if(command==='check'){
         const asset=await loadAsset(path.resolve(file));assert(asset.rig.mounting.allowedSurfaces.includes('floor')||asset.rig.mounting.allowedSurfaces.includes('ceiling'),'Wall models require explicit build placements');
         const placement=asset.rig.mounting.allowedSurfaces[0];report=(await assemble(asset,{placements:[{instanceId:'check-a',floorId:'floor-test',roomId:'room-test',placement,position:[0,0,0]}]},info.sdk)).report;
+        const sourceArchive=await inspectSourceArchive(path.resolve(file),sha(asset.raw),info.sdk);
+        report.sourceImport={status:'passed',sdkVersion:info.sdk.VERSION,assetId:sourceArchive.inspection.assetId,schema:sourceArchive.inspection.schema};
       }else throw Error('Unknown command');
     }
     console.log(JSON.stringify(report,null,2));

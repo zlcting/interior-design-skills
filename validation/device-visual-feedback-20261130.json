@@ -1,0 +1,33 @@
+{
+  "schema": "interior.device-visual-skill.acceptance.v1",
+  "date": "2026-11-30",
+  "profile": "white-device-status-v1",
+  "scope": "White-model device authoring defaults; explicit user choices override; geometric projection is separate from target-client visual validation",
+  "features": {
+    "volumetricAirflow": "closed capped elliptical mesh, unit normals, tapered alpha",
+    "feedbackDefaults": "native motion without contours for robot-vacuum and curtain; no outline for light, AC or television",
+    "explicitOverrides": "preserved; unknown device categories require a decision",
+    "projectionReview": "seven yaw directions times three elevations; planar negative control detected",
+    "SDKCompatibility": "mesh accepted by bundled official SDK 0.3.4"
+  },
+  "validation": {
+    "skillMetadataCount": 18,
+    "relativeReferences": {
+      "checked": 89,
+      "missing": []
+    },
+    "fullBehaviorSuite": {
+      "run": 158,
+      "skipped": 2,
+      "passed": true
+    },
+    "finalTargetedBehaviorTests": 6,
+    "finalTargetedStatus": "passed",
+    "installedSkillByteComparison": "all 18 match"
+  },
+  "integration": "interior-device-package entry and references; interior-orchestrator routes standalone device effect changes to it",
+  "limitations": [
+    "Helper outputs authoring geometry, not a finished device package or a new SDK contract",
+    "Offline/geometric evidence does not certify browser, WeChat or hardware rendering"
+  ]
+}

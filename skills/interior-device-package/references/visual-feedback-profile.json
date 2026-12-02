@@ -1,0 +1,68 @@
+{
+  "schema": "interior.device-visual-profile.v1",
+  "id": "white-device-status-v1",
+  "version": 1,
+  "scope": "Authoring defaults for white-model device demonstrations; explicit user choices take precedence.",
+  "categories": {
+    "light": {
+      "primaryFeedback": "light",
+      "outline": false
+    },
+    "air-conditioner": {
+      "primaryFeedback": "volumetric-airflow",
+      "outline": false
+    },
+    "television": {
+      "primaryFeedback": "screen-state",
+      "outline": false
+    },
+    "robot-vacuum": {
+      "primaryFeedback": "native-motion",
+      "outline": false
+    },
+    "curtain": {
+      "primaryFeedback": "native-motion",
+      "outline": false
+    },
+    "status-device": {
+      "primaryFeedback": "state-contour",
+      "outline": true
+    }
+  },
+  "colors": {
+    "cool": "#159FFF",
+    "heat": "#FF873E",
+    "fan": "#A3C4D0",
+    "outline": "#54CAFF"
+  },
+  "airflow": {
+    "lengthM": 0.86,
+    "dropM": 0.48,
+    "startWidthM": 0.64,
+    "endWidthM": 0.86,
+    "startThicknessM": 0.09,
+    "maxThicknessM": 0.36,
+    "radialSegments": 32,
+    "lengthSegments": 40,
+    "fadeExponent": 1.15,
+    "alpha": 0.85
+  },
+  "review": {
+    "yawDegs": [
+      -90,
+      -60,
+      -30,
+      0,
+      30,
+      60,
+      90
+    ],
+    "minimumRelativeArea": 0.2,
+    "scope": "Geometric projection only; actual viewer screenshots and controls require separate review.",
+    "pitchDegs": [
+      0,
+      20,
+      65
+    ]
+  }
+}

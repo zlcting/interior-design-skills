@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 export const VISUAL_CYCLE_CAPABILITY='device.visual-cycles.v1';
-export const SUPPORTED_SDK_VERSIONS=['0.3.0','0.3.1','0.3.2','0.3.3','0.3.4'];
+export const SUPPORTED_SDK_VERSIONS=['0.3.0','0.3.1','0.3.2','0.3.3','0.3.4','0.3.5'];
 export function sdkAtLeast(actual,minimum){
   const a=actual.split('.').map(Number),b=minimum.split('.').map(Number);
   for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}

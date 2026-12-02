@@ -1,0 +1,173 @@
+{
+  "schema": "interior.device-import-compatibility-validation.v1",
+  "date": "2026-12-01",
+  "sdkVersion": "0.3.5",
+  "changes": [
+    "source snapshots renamed before sealing with collision preflight",
+    "one active root manifest; existing single enclosing folder remains supported",
+    "historical source manifests require inventory size and digest, including legacy packages",
+    "check and build inspect the final device ZIP before writing delivery output",
+    "behavior templates declare experience.references.v1 during sealing"
+  ],
+  "validation": {
+    "sdkAndEditorTests": {
+      "passed": true,
+      "tests": 143,
+      "files": 8
+    },
+    "skillSuite": {
+      "passed": true,
+      "tests": 163,
+      "existingSkips": 2,
+      "skills": 18,
+      "relativeReferences": 89
+    },
+    "realPackages": [
+      {
+        "id": "ref-air-purifier-001",
+        "name": "空气净化器",
+        "originalWithSourceManifest": "passed against fixed and bundled SDK 0.3.5",
+        "generatedArchive": "passed against unchanged SDK 0.3.4",
+        "runtimePayload": "byte-identical",
+        "renamedSnapshots": [
+          {
+            "from": "source/baseline-config/device-asset.json",
+            "to": "source/baseline-config/device-asset.snapshot.json"
+          }
+        ],
+        "zipDigest": "sha256:9be616085d65aa38e2f20c03033b747b4dd87b11ef1461b071c094c8331ed4ee"
+      },
+      {
+        "id": "ref-double-curtain-001",
+        "name": "智能双开窗帘",
+        "originalWithSourceManifest": "passed against fixed and bundled SDK 0.3.5",
+        "generatedArchive": "passed against unchanged SDK 0.3.4",
+        "runtimePayload": "byte-identical",
+        "renamedSnapshots": [
+          {
+            "from": "source/baseline-config/device-asset.json",
+            "to": "source/baseline-config/device-asset.snapshot.json"
+          }
+        ],
+        "zipDigest": "sha256:f18bc448168bc9bd4bd668fef2865b229ad6918282755d645d433536859b39f6"
+      },
+      {
+        "id": "ref-floor-lamp-001",
+        "name": "智能落地灯",
+        "originalWithSourceManifest": "passed against fixed and bundled SDK 0.3.5",
+        "generatedArchive": "passed against unchanged SDK 0.3.4",
+        "runtimePayload": "byte-identical",
+        "renamedSnapshots": [
+          {
+            "from": "source/baseline-config/device-asset.json",
+            "to": "source/baseline-config/device-asset.snapshot.json"
+          }
+        ],
+        "zipDigest": "sha256:93fd6e63406df305a47adbe55397177e128d71e8f3bc4045774d9ee10674e8f9"
+      },
+      {
+        "id": "ref-fridge-001",
+        "name": "智能冰箱",
+        "originalWithSourceManifest": "passed against fixed and bundled SDK 0.3.5",
+        "generatedArchive": "passed against unchanged SDK 0.3.4",
+        "runtimePayload": "byte-identical",
+        "renamedSnapshots": [
+          {
+            "from": "source/baseline-config/device-asset.json",
+            "to": "source/baseline-config/device-asset.snapshot.json"
+          }
+        ],
+        "zipDigest": "sha256:04334a804ec80e7687d4a1f977c34b2b65864c9e27698063e5348d8b4374bf2e"
+      },
+      {
+        "id": "ref-humidifier-001",
+        "name": "智能加湿器",
+        "originalWithSourceManifest": "passed against fixed and bundled SDK 0.3.5",
+        "generatedArchive": "passed against unchanged SDK 0.3.4",
+        "runtimePayload": "byte-identical",
+        "renamedSnapshots": [
+          {
+            "from": "source/baseline-config/device-asset.json",
+            "to": "source/baseline-config/device-asset.snapshot.json"
+          }
+        ],
+        "zipDigest": "sha256:249642a21cbc0a4064499e4f7fbf0ab4a0d811dcf59b8ff5f44fdba40af5b778"
+      },
+      {
+        "id": "ref-pendant-lamp-001",
+        "name": "智能吊灯",
+        "originalWithSourceManifest": "passed against fixed and bundled SDK 0.3.5",
+        "generatedArchive": "passed against unchanged SDK 0.3.4",
+        "runtimePayload": "byte-identical",
+        "renamedSnapshots": [
+          {
+            "from": "source/baseline-config/device-asset.json",
+            "to": "source/baseline-config/device-asset.snapshot.json"
+          }
+        ],
+        "zipDigest": "sha256:744b11be5d332878601d5d7e9b93ed06e91d2a91269d0b2a2376297ea602ea74"
+      },
+      {
+        "id": "ref-robot-dock-001",
+        "name": "扫地机器人＋基站",
+        "originalWithSourceManifest": "passed against fixed and bundled SDK 0.3.5",
+        "generatedArchive": "passed against unchanged SDK 0.3.4",
+        "runtimePayload": "byte-identical",
+        "renamedSnapshots": [
+          {
+            "from": "source/baseline-config/device-asset.json",
+            "to": "source/baseline-config/device-asset.snapshot.json"
+          }
+        ],
+        "zipDigest": "sha256:2240b72a7669c17d8f9c7d6970558681a69161afe17fa9ee26a2992d521780d9"
+      },
+      {
+        "id": "ref-smart-lock-001",
+        "name": "智能门锁",
+        "originalWithSourceManifest": "passed against fixed and bundled SDK 0.3.5",
+        "generatedArchive": "passed against unchanged SDK 0.3.4",
+        "runtimePayload": "byte-identical",
+        "renamedSnapshots": [
+          {
+            "from": "source/baseline-config/device-asset.json",
+            "to": "source/baseline-config/device-asset.snapshot.json"
+          }
+        ],
+        "zipDigest": "sha256:3031e431ec908962cbb68923dc27e69c8c679c77be4e3a866be6507eb70a44f7"
+      },
+      {
+        "id": "ref-smart-plug-001",
+        "name": "智能插座",
+        "originalWithSourceManifest": "passed against fixed and bundled SDK 0.3.5",
+        "generatedArchive": "passed against unchanged SDK 0.3.4",
+        "runtimePayload": "byte-identical",
+        "renamedSnapshots": [
+          {
+            "from": "source/baseline-config/device-asset.json",
+            "to": "source/baseline-config/device-asset.snapshot.json"
+          }
+        ],
+        "zipDigest": "sha256:e8cfc965c5aeaf6ce46b403f19862df9847b70750075b554e245192f5f1e2b69"
+      },
+      {
+        "id": "ref-wall-ac-001",
+        "name": "壁挂空调",
+        "originalWithSourceManifest": "passed against fixed and bundled SDK 0.3.5",
+        "generatedArchive": "passed against unchanged SDK 0.3.4",
+        "runtimePayload": "byte-identical",
+        "renamedSnapshots": [
+          {
+            "from": "source/baseline-config/device-asset.json",
+            "to": "source/baseline-config/device-asset.snapshot.json"
+          }
+        ],
+        "zipDigest": "sha256:965f33fc3e3c2587eceb1de062b3c388febd99d6ede0e8fd3d6ee57c8106217b"
+      }
+    ],
+    "codexInstalledSkills": "18 byte-identical to canonical"
+  },
+  "limits": [
+    "DEV runtime deployment and package publication are outside this verification; remote Git state is reported separately.",
+    "This is package/import regression, not new visual or hardware acceptance."
+  ]
+}

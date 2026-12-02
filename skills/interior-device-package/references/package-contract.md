@@ -30,11 +30,11 @@ device-source/
 | deviceType/geometryKind | 设备类型；fixed/procedural/path |
 | requirementRef | modelTypeId和templateKey对应scope.json；超出首批时scopeStatus=experimental并写reason |
 | entries | model/contract/bindings/rig/statePolicy/effects/sources/preview指向对应文件；新交互包加stateDescription，规则加behavior |
-| target | packageVersion=4、sdkVersion支持0.3.0—0.3.4、profile=core-v4；持续效果至少0.3.4且requiredCapabilities含device.visual-cycles.v1；客户端验收另锁定能力 |
+| target | packageVersion=4、sdkVersion支持0.3.0—0.3.5、profile=core-v4；持续效果至少0.3.4且requiredCapabilities含device.visual-cycles.v1；客户端验收另锁定能力 |
 | requiredFeatures | `{id,version}`数组；version=1的device.static、light.power、light.brightness、curtain.position、curtain.stop，以及新交互包的device.state-simulation、通用效果的sdk-core-effects |
 | files | 完整登记path/byteSize/digest，入口自身除外；sha256:加64位小写十六进制 |
 
-seal只刷新清单，不证明功能正确。禁止绝对/越界路径、反斜线、重复路径、符号链接和外部纹理；包内代码不作为运行入口。ZIP根目录直接含入口，验收结果放ZIP外避免摘要循环。破坏坐标/单位/能力/slot或收窄参数范围升级主版本，兼容增项升级次版本，兼容修复升级修订版本。
+seal 将 `source/` 内的历史同名入口改为 `device-asset.snapshot.json` 并刷新清单，返回改名明细；备份内容与运行文件保持原字节。改名前先检查目标冲突，来源目录外的第二入口或被 entries 引用的文件拒绝自动改名；冲突时保留原件。制作脚本读取基线清单时也使用快照名称。存在 behavior 入口时，seal 还将实际装配需要的 `experience.references.v1` 补入目标能力清单，并报告 addedCapabilities；不会删除或降低既有必需能力。seal 不证明功能正确。禁止绝对/越界路径、反斜线、重复路径、符号链接和外部纹理；包内代码不作为运行入口。ZIP 根目录直接含唯一正式入口；制作快照按独立名称存放，不递归包含第二份可导入设备包。来源文件也要登记完整摘要；验收结果放 ZIP 外避免摘要循环。SDK 为兼容旧交付允许一个外层目录，旧 `source/**/device-asset.json` 仅作为有清单的来源资料，不能兜底充当正式入口。破坏坐标/单位/能力/slot或收窄参数范围升级主版本，兼容增项升级次版本，兼容修复升级修订版本。
 
 ## 配置语义
 
@@ -73,6 +73,8 @@ job是本地制作输入，路径相对job目录，outputDir必须不存在且�
 scenarios含name和steps；每步可提供action（deviceId及完整scope/capabilityKey/operation/value）、advanceMs、expect（ref/value），或expectEffect（instanceId/target/channel/value），通过SDK模拟器断言。效果选择器须唯一匹配。execute无参数仍传value:null。新device.state-simulation包的build要求至少两实例和状态断言；合同含效果时还要求效果断言。旧源包继续可检查，不能以旧包验证结果替代新要求。
 
 讲解、持续帧查询及稳定交接步骤见[持续效果与交接](continuous-effects.md#验证)。所有SDK错误会中止build，未通过前不创建交付目录。报告continuousEffects区分自动gate样本与作者声明的操作场景。
+
+check 与 build 都临时打包最终 ZIP，调用锁定 SDK 的 `inspectDeviceAssetPackage` 做真实导入预检；通过后才写交付目录，并在 acceptance.sourceImport 记录结果。Home3D 装配检查不能代替独立设备 ZIP 检查，SDK 通过也不等同于目标系统已部署或在线验收。
 
 输出`<id>-<version>.device.zip`、validation.home3d、acceptance.json。合并既有工程时保留原必需能力、资源、合同、experience和rendering，重绑定projectDigest，并给新模型灯声明阴影策略。
 

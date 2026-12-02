@@ -36,6 +36,12 @@ class RenderingSourceTests(unittest.TestCase):
         self.assertEqual(r['lights'][1]['shadow']['camera']['left'], c['shadows']['frustum']['left'])
         self.assertEqual(r['renderer']['exposureMultiplier'], c['renderer']['exposure'])
         self.assertEqual(r['views'][0]['positionM'], c['views']['overview']['position'])
+        self.assertTrue(r['ground']['enabled'])
+        self.assertFalse(r['ground']['castShadow'])
+        self.assertFalse(r['ground']['receiveShadow'])
+        self.assertTrue(r['shadowPolicy']['enabled'])
+        self.assertEqual(r['shadowPolicy']['opaque'], {'cast': True, 'receive': True})
+        self.assertEqual(r['contactAO']['mode'], 'baked-vertex')
         self.assertEqual(r['environment']['digest'], 'sha256:' + hashlib.sha256(image).hexdigest())
         self.assertEqual(struct.unpack('>II', image[16:24]), (256, 128))
         self.assertEqual(image, freeze_environment(c['studio']['environment']))
@@ -95,6 +101,8 @@ class RenderingExportTests(unittest.TestCase):
         if explicit:
             r, image, _ = white_document(c); r['renderer']['exposureMultiplier'] = 1.15
             r['lights'][1]['intensity'] = 1.9
+            # An explicit author template can intentionally retain outside shadows.
+            r['ground']['receiveShadow'] = True
             assets = root / 'authoring'; asset = assets / r['environment']['file']; asset.parent.mkdir(parents=True, exist_ok=True)
             asset.write_bytes(image[:-1] + bytes([image[-1] ^ 1]) if corrupt else image)
             (root / 'rendering.json').write_text(json.dumps(r))
@@ -117,6 +125,12 @@ class RenderingExportTests(unittest.TestCase):
                 m, r = json.loads(z.read('package.json')), json.loads(z.read('rendering.json'))
                 self.assertEqual(m['entries']['rendering'], 'rendering.json')
                 self.assertEqual(r['profile']['id'], 'soft-studio-v1')
+                self.assertTrue(r['ground']['enabled'])
+                self.assertFalse(r['ground']['castShadow'])
+                self.assertFalse(r['ground']['receiveShadow'])
+                self.assertTrue(r['shadowPolicy']['enabled'])
+                self.assertEqual(r['shadowPolicy']['opaque'], {'cast': True, 'receive': True})
+                self.assertEqual(r['contactAO']['mode'], 'baked-vertex')
                 self.assertEqual(r['lights'][1]['shadow']['blurSamples'], 16)
                 self.assertLessEqual(r['lights'][1]['shadow']['radiusTexels'], 24)
                 scene=json.loads(z.read('project.json'))
@@ -134,7 +148,7 @@ class RenderingExportTests(unittest.TestCase):
                 self.assertAlmostEqual(sum(light['intensity'] for light in keys), 1.5)
                 self.assertEqual(r['shadowPolicy']['maxShadowedDirectionalLights'], 4)
             report = json.loads((root / 'out/acceptance.json').read_text())
-            self.assertEqual(report['sdk']['version'], '0.3.4')
+            self.assertEqual(report['sdk']['version'], '0.3.5')
             self.assertEqual(report['rendering']['status'], 'protocol-passed')
             self.assertEqual(report['visualReview']['status'], 'not_reviewed')
             self.assertTrue(json.loads((root / 'out/world-verification.json').read_text())['passed'])
@@ -149,6 +163,7 @@ class RenderingExportTests(unittest.TestCase):
             with zipfile.ZipFile(root / 'out/project.home3d') as z:
                 r = json.loads(z.read('rendering.json')); self.assertEqual(r['renderer']['exposureMultiplier'], 1.15)
                 self.assertEqual(r['lights'][1]['intensity'], 1.9)
+                self.assertTrue(r['ground']['receiveShadow'])
             result = self.export(root, explicit=True, corrupt=True, out='bad')
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue('HASH_MISMATCH' in result.stderr or 'BLOB_ADDRESS' in result.stderr, result.stderr)

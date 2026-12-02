@@ -18121,17 +18121,18 @@ function source(bytes, options) {
   const manifests = Object.keys(archive).filter(
     (p) => p === "device-asset.json" || p.endsWith("/device-asset.json")
   );
+  const roots = Object.hasOwn(archive, "device-asset.json") ? ["device-asset.json"] : manifests.filter((p) => p.split("/").length === 2);
   requireValue(
-    manifests.length === 1,
+    roots.length === 1,
     "DEVICE_MANIFEST",
-    "Device package must contain exactly one device-asset.json",
+    "Device package must contain exactly one root device-asset.json or one enclosing folder",
     "device-asset.json"
   );
-  const entry = manifests[0], prefix = entry.slice(0, -"device-asset.json".length);
+  const entry = roots[0], prefix = entry.slice(0, -"device-asset.json".length);
   requireValue(
-    !prefix || prefix.split("/").length === 2,
-    "DEVICE_ROOT",
-    "Device package must have a root entry or one enclosing folder",
+    manifests.every((p) => p === entry || p.startsWith(prefix + "source/")),
+    "DEVICE_MANIFEST",
+    "Device package must contain exactly one active manifest; snapshots belong under source/",
     entry
   );
   requireValue(
@@ -18322,7 +18323,7 @@ function source(bytes, options) {
   }
   for (const p of Object.keys(archive).map((p2) => p2.slice(prefix.length)))
     requireValue(
-      p === "device-asset.json" || files.has(p) || legacy && (p === "README.md" || p.startsWith("source/")),
+      p === "device-asset.json" || files.has(p) || legacy && (p === "README.md" || p.startsWith("source/") && !p.endsWith("/device-asset.json")),
       "UNDECLARED_FILE",
       "Undeclared device file: " + p,
       p
@@ -18554,7 +18555,7 @@ async function validateDeviceAssetPackage(bytes, options = {}) {
 }
 
 // src/index.mjs
-var VERSION = "0.3.4";
+var VERSION = "0.3.5";
 var CAPABILITIES = Object.freeze([
   ...UNIFIED_CAPABILITIES,
   VISUAL_CYCLE_CAPABILITY,

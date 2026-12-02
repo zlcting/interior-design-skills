@@ -14,11 +14,13 @@
 
 需要 Python 3.10+、Node 20+ 和支持 glTF 的 Blender；安装整套技能后复用总控技能的求值几何交换校核。运行时 SDK 是 `scripts/vendor` 内锁定的离线制品，不安装全局 Node 包，不依赖开发者绝对目录。
 
-作者更新 SDK：在仓库根运行 `node tools/build_home3d_sdk.mjs --sdk-source <权威home3d-package目录>`。工具只接受 0.3.4，记录源码摘要、bundle摘要和依赖许可；升级版本须同步消费能力与验收样例。SDK源码仍由共用包维护，技能只维护导出适配。
+作者更新 SDK：在仓库根运行 `node tools/build_home3d_sdk.mjs --sdk-source <权威home3d-package目录>`。工具只接受 0.3.5，记录源码摘要、bundle摘要和依赖许可；升级版本须同步消费能力与验收样例。SDK源码仍由共用包维护，技能只维护导出适配。
 
 ## 白模原生墙地材质
 
 明确 `--style white-minimal`、项目 `visualization.style_id=white-minimal` 或通过来源校验的 `white-home3d-v1` 灯光配置时，默认从同组总控的白模配色读取墙/地颜色。sRGB转换为线性sRGB后生成 `home3d.material-definition.v1`，通过标准资源目录绑定各原生墙与房间的 `materialKey`；同一角色复用资源。现有显式材质绑定优先。其他风格或未选择白模的工程不自动套用。
+
+楼板外沿由消费端依据原生房间材质绘制，包内不新增虚构的外沿材质字段。共用几何实现应让楼板侧面和墙脚露出顶面继承可解析的显式地材；多地材按实际房间多边形面积累计，选择覆盖面积最大的材质，同面积沿用房间遍历顺序，各房间地材不变。消费者须兼容 `material.standard-*`、历史业务前缀及原始材质ID，避免漏查后回退主题白色。只在没有可解析的显式地材时使用原主题。H5与小程序的渲染构建均须包含此修复；重新导入包不能更新旧客户端代码。
 
 `acceptance.json.structureMaterials` 保存预设版本/摘要、实际绑定、sRGB颜色以及独立的 `consumerVisualReview`。绑定及SDK往返通过不能证明当前页面读取了这些颜色；实际页面仍按分层验收检查。这里不将墙改成家具模型，不编造业务材质版本ID，也不更改光照曝光来掩盖材质读取问题。
 
@@ -69,7 +71,7 @@ python3 /path/to/interior-orchestrator/scripts/mesh_normals.py source-sofa.glb \
 
 ## 统一 v4 输出
 
-离线 SDK 锁定 0.3.4，默认调用 `writePackage({version: 4, kind: 'project', ...})`。包以 `project.json` 为唯一空间权威，`resources.json` 为包内私有资源目录；不再输出 v3 的 `scene.json` 或 `runtime-resources.json`。保留同一 floorplan-scene.v5 结构合同、源编号、独立实例、洞口宿主、归一化、材质、灯光和白模预设。普通模型不编造业务版本 ID。
+离线 SDK 锁定 0.3.5，默认调用 `writePackage({version: 4, kind: 'project', ...})`。包以 `project.json` 为唯一空间权威，`resources.json` 为包内私有资源目录；不再输出 v3 的 `scene.json` 或 `runtime-resources.json`。保留同一 floorplan-scene.v5 结构合同、源编号、独立实例、洞口宿主、归一化、材质、灯光和白模预设。普通模型不编造业务版本 ID。
 
 导出器没有逻辑设备合同输入：`devices.json` 使用 `home3d.devices.v1` 和空 `instances`，`presentation.json` 使用 `home3d.presentation.v1` 和空 `bindings`。展示灯光仍写入模型侧车或 GLB，不据此生成设备合同、手动控制或真实设备绑定。不生成 `experience.json`，不声明其能力；`kind: solution`、发布和手机端交付仍由后续方案链路验收。
 
@@ -117,6 +119,8 @@ python3 scripts/export_home3d.py /path/to/project \
 
 SDK 0.3.1的 `applySoftStudioPreset` 是新白模Home3D包的光影参数来源。`soft-studio-v1` 在现有Three r171/VSM协议范围内给出四个方向主光采样模拟发光面（总能量保持、角半径0.035rad）、每个采样0.14m/24texel的柔化上限及16个滤波采样、协调后的补光/半球光、环境及曝光；预设明确写入4个方向阴影的预算，按实际阴影视锥换算，保留原贴图分辨率。正式数值与摘要由SDK持有，技能不复制另一份常量。
 
-自动白模转换调用此函数后绑定工程摘要，再由共用writer完整校验；显式作者模板、已有包及独立HTML仍保留其声明参数，不因为升级SDK隐式覆盖。升级已有工程应在副本中显式应用预设、写成新包并核对几何和资源未变。
+自动白模转换默认写入 `ground.receiveShadow: false`，应用柔光预设后该值仍须保留，再绑定工程摘要并由共用writer完整校验。此设置仅去掉整屋落在外部背景地面上的投影；保留 `ground.enabled`、地面颜色/尺寸/位置、全局 `shadowPolicy.enabled`、不透明模型的 cast/receive、逐模型灯策略及接触AO，不能关闭所有阴影或删除外部地面来替代。此偏好属于本技能的导出配置，不改写SDK柔光预设的版本或摘要。
+
+显式作者模板、已有包及独立HTML仍保留其声明参数，不因为升级SDK隐式覆盖。升级已有工程应在副本中显式应用预设、写成新包并核对几何和资源未变。
 
 Three.js客户端可从 `@houzzkit/home3d-package/rendering-three` 复用 `ThreeRenderingStudio`，统一环境、VSM、MSAA、曝光、色彩管理及参考捕获；核心reader/writer仍可离线运行。非Three客户端须实现包声明的同等管线并进行图像验收。实时柔影不等同于Cycles面积光源，不将原离线图标注为新客户端截图。SDK构建与类型入口随版本制品分发，不能只复制查看器中的光强参数。

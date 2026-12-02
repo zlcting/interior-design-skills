@@ -21,6 +21,8 @@ description: 制作可复用的家居设备模型包，定义独立设备的能�
 
 新交互包声明`device.state-simulation`，同时交付`device-contract.json`和`device-state.json`；派生状态及有限动作使用`behavior.template.json`，装配为标准`experience.json`。出风、喷雾等持续视觉效果使用合同`simulation.visualCycles`，不写成无限业务规则。制作或迁移持续效果时读[持续效果与交接](references/continuous-effects.md)。按[能力、状态与SDK配方](references/capabilities-and-state.md)组织字段、效果和验证；查看器执行通用SDK指令，不按设备类型硬编码结果。
 
+白模设备的状态光效制作或修订先读[默认视觉方案与多角度检查](references/visual-feedback.md)。默认空调使用有厚度的冷蓝/暖橙风场，机器人和窗帘保留原生动作且不加轮廓光；需要状态强调的其他设备可按当前状态显示浅蓝轮廓。明确的新需求可覆盖此方案。需要可复用几何时使用 `scripts/visual_feedback.mjs`，几何预检与实际渲染分别验收。
+
 按[状态与验收](references/state-and-acceptance.md)区分当前反馈、控制目标、命令和事件。能力使用标准`home3d.device-contract.v1`；模型使用`home3d.model-definition.v1`，不加入未支持的字段。效果槽连接真实目标，公共资产不写deviceId。未知不填0/false，控制指令不当运行反馈。
 
 首次制作灯或帘时按[基础配方](references/basic-recipes.md)组织合同和模型，不从零猜SDK字段；示例参数只用于明确标注的模拟，产品数据另行确认。
@@ -35,9 +37,9 @@ node scripts/device_package.mjs check /path/to/device-source
 node scripts/device_package.mjs build /path/to/build-job.json
 ```
 
-目录外使用绝对脚本路径。运行需Node20+、Python3；复用同组`interior-home3d/scripts/vendor`锁定SDK 0.3.4制品，兼容旧源包，不另写Home3D验证器。持续效果需目标SDK至少0.3.4并声明`device.visual-cycles.v1`；消费者能力仍须另验。独立搬运本技能时用`--sdk-dir`指向兼容SDK制品目录。文件字段、job和工具边界见[设备包约定](references/package-contract.md)。
+目录外使用绝对脚本路径。运行需Node20+、Python3；复用同组`interior-home3d/scripts/vendor`锁定SDK 0.3.5制品，兼容旧源包，不另写Home3D验证器。持续效果需目标SDK至少0.3.4并声明`device.visual-cycles.v1`；消费者能力仍须另验。独立搬运本技能时用`--sdk-dir`指向兼容SDK制品目录。文件字段、job和工具边界见[设备包约定](references/package-contract.md)。
 
-工具检查文件清单、摘要和基础兼容，再由SDK校验GLB、合同、绑定和v4协议。build交付新的设备ZIP、测试工程及acceptance；可以装入既有v4，保留原对象、资源、光影及能力声明。不能完整表达的必需功能明确受阻，待执行器和消费者验证后扩展。
+工具整理 source 内的入口备份为 `.snapshot.json`，只保留根目录正式入口，并检查文件清单、摘要和基础兼容；check/build 还调用 SDK 预检最终设备 ZIP，再由 SDK 校验 GLB、合同、绑定和 v4 协议。build交付新的设备ZIP、测试工程及acceptance；可以装入既有v4，保留原对象、资源、光影及能力声明。不能完整表达的必需功能明确受阻，待执行器和消费者验证后扩展。
 
 交给方案中心做业务能力编排时，读[业务模板引用](references/business-template.md)。build job 的 `businessTemplate` 可按目标环境加模板 key 或 UUID 只读解析远端引用；源包已有 `requirementRef.templateKey` 时可只给环境。复用已有 `nb` 登录，解析结果写入新工程实例，产品选型和远端绑定证据另由业务流程处理。
 
