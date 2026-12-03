@@ -9,6 +9,20 @@ import {fileURLToPath} from 'node:url';
 const execute=promisify(execFile);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export function validateTemplateReference(reference){
+  assert(reference&&typeof reference==='object'&&!Array.isArray(reference),'Invalid business template reference');
+  assert.deepEqual(Object.keys(reference).sort(),['schema','templateId','templateKey','publicationId','purpose'].sort(),'Incomplete business template reference');
+  assert(reference.schema==='houzzkit.device-template-reference.v1'&&reference.purpose==='experienceSimulation','Unsupported business template reference');
+  assert(typeof reference.templateId==='string'&&uuid.test(reference.templateId),'Invalid business template UUID');
+  assert(typeof reference.templateKey==='string'&&reference.templateKey.trim()===reference.templateKey&&reference.templateKey.length>0&&reference.templateKey.length<=200,'Invalid business template key');
+  assert(typeof reference.publicationId==='string'&&/^sha256:[0-9a-f]{64}$/.test(reference.publicationId),'Invalid frozen template publication');
+  return reference;
+}
+export function assertPinnedTemplateReference(previous,resolved,label){
+  validateTemplateReference(previous);validateTemplateReference(resolved);
+  assert.deepEqual(previous,resolved,'Frozen template identity/publication differs for '+label+'; explicitly create a new device asset version instead of rebinding');
+}
+
 /** Resolve only catalog facts through the operator's configured nb environment. */
 export async function resolveTemplateReference({env,templateKey,templateId,nbBinary=process.env.NB_BIN||'nb'}){
   assert(typeof env==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(env),'An explicit nb environment is required');

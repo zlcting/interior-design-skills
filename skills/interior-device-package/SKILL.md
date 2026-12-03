@@ -41,7 +41,7 @@ node scripts/device_package.mjs build /path/to/build-job.json
 
 工具整理 source 内的入口备份为 `.snapshot.json`，只保留根目录正式入口，并检查文件清单、摘要和基础兼容；check/build 还调用 SDK 预检最终设备 ZIP，再由 SDK 校验 GLB、合同、绑定和 v4 协议。build交付新的设备ZIP、测试工程及acceptance；可以装入既有v4，保留原对象、资源、光影及能力声明。不能完整表达的必需功能明确受阻，待执行器和消费者验证后扩展。
 
-交给方案中心做业务能力编排时，读[业务模板引用](references/business-template.md)。交付方案中心时使用 `deliveryTarget: "solution-center"`，build job 必须提供 `businessTemplate.env`，按明确的模板 key 或 UUID 只读解析远端引用；源包已有 `requirementRef.templateKey` 时只需给环境。复用已有 `nb` 登录，解析结果写入新工程实例，产品选型和远端绑定证据另由业务流程处理。build会自动对最终工程全部设备补齐或核对完整引用，独立修复旧包使用 `scripts/business_templates.mjs`；不能仅新设备有引用而把已有设备漏掉。工具用已有源标识及显式映射，不按名称猜测。
+新设备面向方案中心交付时，读[业务模板引用](references/business-template.md)，使用 `deliveryTarget: "solution-center"` 和明确的 `businessTemplate.env`。build 先查询并将完整 `templateId/templateKey/publicationId` 及环境来源冻结到独立 `.device.zip`，经 SDK 检查后再装配；各工程实例继承源包引用。已有冻结引用只校验、不自动升级 UUID 或发布版本，环境或身份不匹配须显式制作新版本源包。旧包只有 key 时可在新交付 ZIP 补齐，原件不改写；纯离线制作使用 `deliveryTarget: "offline"`，不能标为业务就绪。最终整屋全部设备均须检查，历史整屋补齐仍用 `scripts/business_templates.mjs`；产品选型和远端绑定证据由业务流程处理。
 
 ## 验收与交付
 

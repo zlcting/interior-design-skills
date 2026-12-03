@@ -224,6 +224,77 @@ class DevicePackageTests(unittest.TestCase):
                 for instance in project['instances']:
                     ref=instance['extensions']['org.houzzkit.device-template'];self.assertEqual(ref['templateId'],row['id']);self.assertEqual(ref['publicationId'],row['sourcePublicationId'])
             self.assertEqual(report['sourcePreservation'],'passed')
+            with zipfile.ZipFile(root/'bound/test-device-1.0.0.device.zip') as z:
+                source_meta=json.loads(z.read('device-asset.json'))
+                self.assertEqual(source_meta['extensions']['org.houzzkit.device-template'],ref)
+                self.assertEqual(source_meta['extensions']['org.houzzkit.device-template-source']['environment'],'fixture')
+                self.assertEqual(source_meta['requirementRef']['templateKey'],row['key'])
+                for entry in source_meta['files']:
+                    self.assertEqual(z.read(entry['path']),(root/'source'/entry['path']).read_bytes())
+                reused=root/'reused';z.extractall(reused)
+            self.assertNotIn('extensions',json.loads((root/'source/device-asset.json').read_text()))
+            # A separately unpacked device ZIP is sufficient for a later offline assembly.
+            reuse=self.job(root,'reuse-delivery',assetDir='reused')
+            fake.write_text('#!/usr/bin/env node\nthrow new Error("Unexpected catalog access");\n')
+            result=subprocess.run([NODE,str(TOOL),'build',str(reuse)],env={**os.environ,'NB_BIN':str(fake)},capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            with zipfile.ZipFile(root/'reuse-delivery/validation.home3d') as z:
+                for instance in json.loads(z.read('project.json'))['instances']:
+                    self.assertEqual(instance['extensions']['org.houzzkit.device-template'],ref)
+            self.assertEqual(json.loads(result.stdout)['businessTemplate']['status'],'inherited-from-device-source')
+
+    def test_frozen_source_rejects_catalog_drift_environment_changes_and_incomplete_refs(self):
+        for case in ['publication','identity','environment','partial']:
+            with self.subTest(case=case),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);asset=self.fixture(root);meta=json.loads((asset/'device-asset.json').read_text())
+                ref={'schema':'houzzkit.device-template-reference.v1','templateId':'8f8d5eaf-0a29-5e14-81f0-7da335a39c30','templateKey':'lighting.light.general','publicationId':'sha256:'+'a'*64,'purpose':'experienceSimulation'}
+                meta['requirementRef']['templateKey']=ref['templateKey']
+                meta['extensions']={'org.houzzkit.device-template':ref.copy(),'org.houzzkit.device-template-source':{'schema':'houzzkit.device-template-source.v1','environment':'fixture'}}
+                if case=='partial':del meta['extensions']['org.houzzkit.device-template']['publicationId']
+                self.write(asset/'device-asset.json',meta);self.run_tool('seal',asset);before=(asset/'device-asset.json').read_bytes()
+                row={'id':ref['templateId'],'key':ref['templateKey'],'sourcePublicationId':ref['publicationId'],'enabled':True,'archived':False}
+                if case=='publication':row['sourcePublicationId']='sha256:'+'b'*64
+                if case=='identity':row['id']='3a30d06a-6f9a-513b-9b29-fed46b1147ae'
+                fake=root/'fake-nb';fake.write_text('#!/usr/bin/env node\nprocess.stdout.write('+json.dumps(json.dumps({'data':[row],'meta':{'count':1}}))+');\n');fake.chmod(0o755)
+                job=self.job(root,businessTemplate={'env':'other' if case=='environment' else 'fixture'},deliveryTarget='solution-center')
+                result=subprocess.run([NODE,str(TOOL),'build',str(job)],env={**os.environ,'NB_BIN':str(fake)},capture_output=True,text=True)
+                self.assertNotEqual(result.returncode,0);self.assertFalse((root/'out').exists());self.assertEqual((asset/'device-asset.json').read_bytes(),before)
+                self.assertIn({'publication':'Frozen template','identity':'Frozen template','environment':'Target environment differs','partial':'Incomplete business template'}[case],result.stderr)
+
+    def test_device_zip_freezes_reference_and_reassembles_offline_without_rebinding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);asset=self.fixture(root)
+            original={str(p.relative_to(asset)):p.read_bytes()for p in asset.rglob('*')if p.is_file()}
+            row={'id':'8f8d5eaf-0a29-5e14-81f0-7da335a39c30','key':'lighting.light.general','sourcePublicationId':'sha256:'+'a'*64,'enabled':True,'archived':False}
+            fake=root/'fake-nb';fake.write_text('#!/usr/bin/env node\nprocess.stdout.write('+json.dumps(json.dumps({'data':[row],'meta':{'count':1}}))+');\n');fake.chmod(0o755)
+            job=self.job(root,'bound',deliveryTarget='solution-center',businessTemplate={'env':'fixture','templateKey':row['key']})
+            result=subprocess.run([NODE,str(TOOL),'build',str(job)],env={**os.environ,'NB_BIN':str(fake)},capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual({str(p.relative_to(asset)):p.read_bytes()for p in asset.rglob('*')if p.is_file()},original)
+            with zipfile.ZipFile(root/'bound/test-device-1.0.0.device.zip')as z:
+                meta=json.loads(z.read('device-asset.json'));reference=meta['extensions']['org.houzzkit.device-template']
+                self.assertEqual(reference['templateId'],row['id']);self.assertEqual(reference['templateKey'],row['key']);self.assertEqual(reference['publicationId'],row['sourcePublicationId'])
+                for name,content in original.items():
+                    if name!='device-asset.json':self.assertEqual(z.read(name),content)
+                z.extractall(root/'reusable')
+            self.assertEqual(meta['extensions']['org.houzzkit.device-template-source']['environment'],'fixture')
+            with zipfile.ZipFile(root/'bound/validation.home3d')as z:
+                for instance in json.loads(z.read('project.json'))['instances']:
+                    self.assertEqual(instance['extensions']['org.houzzkit.device-template'],reference)
+            fake.write_text('#!/usr/bin/env node\nprocess.exit(99);\n')
+            offline=self.job(root,'offline',assetDir='reusable')
+            self.assertEqual(self.run_tool('build',offline)['businessTemplate']['status'],'inherited-from-device-source')
+            with zipfile.ZipFile(root/'offline/validation.home3d')as z:
+                for instance in json.loads(z.read('project.json'))['instances']:
+                    self.assertEqual(instance['extensions']['org.houzzkit.device-template'],reference)
+            self.assertEqual((root/'offline/test-device-1.0.0.device.zip').read_bytes(),(root/'bound/test-device-1.0.0.device.zip').read_bytes())
+            row['sourcePublicationId']='sha256:'+'b'*64
+            fake.write_text('#!/usr/bin/env node\nprocess.stdout.write('+json.dumps(json.dumps({'data':[row],'meta':{'count':1}}))+');\n')
+            changed=self.job(root,'changed',assetDir='reusable',businessTemplate={'env':'fixture'})
+            result=subprocess.run([NODE,str(TOOL),'build',str(changed)],env={**os.environ,'NB_BIN':str(fake)},capture_output=True,text=True)
+            self.assertNotEqual(result.returncode,0);self.assertIn('Frozen template identity/publication differs',result.stderr);self.assertFalse((root/'changed').exists())
+            wrong=self.job(root,'wrong-env',assetDir='reusable',businessTemplate={'env':'other'})
+            self.assertIn('Target environment differs',self.run_tool('build',wrong,False));self.assertFalse((root/'wrong-env').exists())
 
     def stateful_fixture(self, root):
         asset=self.fixture(root)

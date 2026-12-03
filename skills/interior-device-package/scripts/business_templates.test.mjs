@@ -28,6 +28,13 @@ test('preserves a validated existing identity and rejects silent rebind or faile
  const pkg=fixture();pkg.project.instances[0].extensions[TEMPLATE_REFERENCE_NS]=reference;
  const result=await resolveProjectTemplateReferences(pkg,{env:'target'},async()=>reference);
  assert.deepEqual(result.project.instances[0].extensions[TEMPLATE_REFERENCE_NS],reference);
- await assert.rejects(resolveProjectTemplateReferences(pkg,{env:'target'},async()=>({...reference,templateId:'different'})),/identity differs/);
+ await assert.rejects(resolveProjectTemplateReferences(pkg,{env:'target'},async()=>({...reference,templateId:'8f8d5eaf-0a29-5e14-81f0-7da335a39c30'})),/identity\/publication differs/);
  await assert.rejects(resolveProjectTemplateReferences(fixture(),{env:'target'},async()=>{throw new Error('offline');}),/offline/);
+});
+
+test('never silently advances an existing publication or switches its source environment',async()=>{
+ const pkg=fixture();pkg.project.instances[0].extensions[TEMPLATE_REFERENCE_NS]=reference;
+ await assert.rejects(resolveProjectTemplateReferences(pkg,{env:'target'},async()=>({...reference,publicationId:'sha256:'+'b'.repeat(64)})),/Frozen template identity\/publication differs/);
+ pkg.project.instances[0].extensions['org.houzzkit.device-template-source']={schema:'houzzkit.device-template-source.v1',environment:'original'};
+ await assert.rejects(resolveProjectTemplateReferences(pkg,{env:'target'},async()=>reference),/Target environment differs/);
 });
