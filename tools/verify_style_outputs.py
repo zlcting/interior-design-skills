@@ -62,8 +62,14 @@ def verify(project, style_ids=None, require_current=False, output=None):
         size,kind=struct.unpack_from('<I4s',glb,12);assert kind==b'JSON'
         content=json.loads(glb[20:20+size]);assert content['meshes'] and content['materials']
         if style.get('presentation',{}).get('living_refinement'):
-            glass=next(mat for mat in content['materials'] if mat['name']=='Presentation glazing')
-            assert glass.get('extensions',{}).get('KHR_materials_transmission',{}).get('transmissionFactor',0)>.9,(sid,'GLB glazing lost transmission')
+            materials={mat['name']:mat for mat in content['materials']}
+            if style['version']<7 or model.get('shower') and style['presentation']['accessories']:
+                glass=materials['Presentation glazing']
+                assert glass.get('extensions',{}).get('KHR_materials_transmission',{}).get('transmissionFactor',0)>.9,(sid,'GLB glazing lost transmission')
+            if any(n.get('extras',{}).get('material_role')=='window_pane' for n in content['nodes']):
+                pane=materials['window_pane']
+                assert pane['extensions']['KHR_materials_transmission']['transmissionFactor']>.5
+                assert pane['emissiveFactor'][2]>pane['emissiveFactor'][0]>0
         exchange_file=out/'exchange-validation.json'
         exchange_status='not_verified_historical'
         if exchange_file.exists():

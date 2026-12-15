@@ -122,7 +122,13 @@ export async function build(jobFile) {
       const enabled=light.sidecar && generated.shadowedFixtureIds.includes(light.lightId);
       return {instanceId:light.instanceId,lightId:light.lightId,shadow:enabled?{enabled:true,algorithm:'three-r171-point-depth.v1',mapSize:[generated.mapSize,generated.mapSize],bias:-.0001,normalBiasM:.01,nearM:.5,farM:light.rangeM || 500}:{enabled:false}};
     });
-    const authored=job.rendering.provenance?.kind==='white-profile' ? sdk.applySoftStudioPreset(document) : document;
+    let authored=document;
+    if(job.rendering.provenance?.kind==='white-profile'){
+      authored=sdk.applySoftStudioPreset(document);
+      // Soft Studio also replaces the palette. Keep the skill's authored blues.
+      authored.background.color=document.background.color;
+      authored.ground.color=document.ground.color;
+    }
     input.rendering=sdk.bindRenderingToProject(authored,scene);
     input.requiredCapabilities.push(...sdk.RENDERING_CAPABILITIES);
   }

@@ -147,7 +147,7 @@ class StyleTests(unittest.TestCase):
         p=resolve_plan(MODEL,STYLES['white-minimal'])
         refinements=set(p['refined_objects'].values())
         self.assertTrue({'refrigerator','washer_stack','toilet','bedding'}<=refinements)
-        self.assertEqual(len(p['basic_objects']),4)
+        self.assertEqual(p['basic_objects'],[f['id'] for f in p['furniture'] if f['furniture_type']=='rug'])
         toilet=next(f for f in p['furniture'] if f.get('refinement')=='toilet')
         self.assertIn('toilet bowl',{x['name'] for x in toilet['parts']})
         self.assertTrue(any(x['shape']=='ellipsoid' for x in toilet['parts']))
@@ -155,9 +155,15 @@ class StyleTests(unittest.TestCase):
         p=resolve_plan(MODEL,STYLES['white-minimal']);items={f['id']:f for f in p['furniture']}
         ids=[d['id'] for d in p['accessories']];self.assertEqual(len(ids),len(set(ids)))
         types={d['asset_id'] for d in p['accessories']}
-        self.assertTrue({'potted-plant','cooktop','sink','shower','vanity-basin','television'}<=types)
+        self.assertNotIn('potted-plant',types)
+        self.assertNotIn('television',types)
+        self.assertTrue({'cooktop','sink','shower','vanity-basin'}<=types)
         for d in p['accessories']:
             validate_parts(d,d['parts'])
+        old=copy.deepcopy(STYLES['white-minimal']);old['version']=6
+        legacy=resolve_plan(MODEL,old)
+        self.assertIn('potted-plant',{d['asset_id'] for d in legacy['accessories']})
+        for d in legacy['accessories']:
             if d['asset_id']=='potted-plant':
                 f=items[d['source_object']];x,y,w,h=f['rect'];dx,dy,dw,dh=d['rect']
                 self.assertTrue(x<=dx and y<=dy and dx+dw<=x+w and dy+dh<=y+h)
@@ -205,17 +211,75 @@ class StyleTests(unittest.TestCase):
             self.assertEqual(CATALOG['material_profiles'][profile]['metallic'],0)
             color=style['colors'][role]
             channels=[int(color[i:i+2],16) for i in (1,3,5)]
-            self.assertGreaterEqual(min(channels),140)
-            self.assertLessEqual(max(channels)-min(channels),36)
+            if role!='shade':
+                self.assertLess(channels[0],channels[1])
+                self.assertLess(channels[1],channels[2])
+                self.assertLessEqual(max(channels)-min(channels),75)
         def luminance(role):
             channels=[int(style['colors'][role][i:i+2],16)/255 for i in (1,3,5)]
             linear=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in channels]
             return sum(v*w for v,w in zip(linear,(.2126,.7152,.0722)))
-        for role in ('wall','wood','upholstery'):
-            self.assertLess(luminance(role),.6)
+        for role in ('cabinet','wood','upholstery','tabletop','bedding','door'):
+            self.assertLess(luminance(role),luminance('wall')*.82)
+            self.assertGreater(luminance(role),luminance('floor')*1.2)
+        self.assertLess(luminance('window_frame'),luminance('door'))
+        self.assertGreater(luminance('window_pane'),luminance('cabinet'))
         self.assertLess(luminance('floor'),luminance('wall')*.8)
         self.assertLess(luminance('floor'),luminance('upholstery')*.7)
         self.assertGreater(luminance('shade'),.9)
+    def test_blue_clay_furniture_shapes_and_explicit_asset(self):
+        model=copy.deepcopy(MODEL)
+        plan=resolve_plan(model,STYLES['white-minimal'])
+        for item in plan['furniture']:
+            parts=item['parts']
+            names=[p['name'] for p in parts]
+            family=item['furniture_type']
+            if family=='sofa':
+                self.assertEqual(names.count('padded arm'),2)
+                self.assertEqual(names.count('tailored back'),names.count('tailored seat'))
+                self.assertNotIn('shade',{p['role'] for p in parts})
+            elif family in ('table','desk','coffee_table'):
+                self.assertGreater(parts[0]['radius'],min(item['rect'][2:])*.1)
+                self.assertEqual(names.count('round leg'),4)
+            elif family=='bed':
+                self.assertEqual(names.count('soft pillow'),2)
+                self.assertIn('fitted duvet',names)
+            elif family=='chair':
+                self.assertIn('padded back',names)
+            elif family=='cabinet_front':
+                self.assertIn('door',names)
+                self.assertNotIn('handle',names)
+        model['furniture'][0]['asset_id']='low-wood-frame'
+        explicit=resolve_plan(model,STYLES['white-minimal'])['furniture'][0]
+        self.assertIn('arm',{p['name'] for p in explicit['parts']})
+
+    def test_door_window_parts_respect_opening_and_cut_plane(self):
+        from blue_clay import opening_parts
+        for kind,leaves in [('door',1),('hinged',1),('sliding',2),('window',0)]:
+            sill=850 if kind=='window' else 0
+            op=dict(kind=kind,sill=sill,width=860,height=1500)
+            wall=dict(thickness=120)
+            full=opening_parts(op,wall,3000)
+            names=[p['name'] for p in full]
+            self.assertEqual(names.count('leaf'),leaves)
+            if not leaves:
+                self.assertEqual(names.count('pane'),2)
+                self.assertEqual(names.count('mullion'),3)
+                for a in full:
+                    for b in full:
+                        if a is b:continue
+                        x,y,w,d=a['rect'];u,v,s,t=b['rect']
+                        overlap=min(x+w,u+s)-max(x,u),min(y+d,v+t)-max(y,v),min(a['z']+a['height'],b['z']+b['height'])-max(a['z'],b['z'])
+                        self.assertLessEqual(min(overlap),.001)
+            else:self.assertIn('pull' if leaves==2 else 'lever',names)
+            for limit in (sill,sill+5,1250,3000):
+                parts=opening_parts(op,wall,limit)
+                validate_parts(dict(id=kind,rect=[0,0,860,120],height_mm=limit,facing='south'),parts)
+                if limit==sill:self.assertFalse(parts)
+                else:
+                    self.assertEqual(min(p['z'] for p in parts),sill)
+                    self.assertEqual(max(p['z']+p['height'] for p in parts),min(limit,sill+1500))
+
     def test_white_does_not_change_layout(self):
         p=resolve_plan(MODEL,STYLES['white-minimal'])
         self.assertEqual(p['resolved_model'],MODEL)
@@ -231,10 +295,12 @@ class StyleTests(unittest.TestCase):
         p=presentation_settings(STYLES['white-minimal']);walls={w['id']:w for w in MODEL['walls']}
         view={'location':[17,-17,20]}
         for wid in ('W02','W03'):self.assertEqual(cutaway_wall_height(walls[wid],MODEL,view,p),2700)
-        for wid in ('W01','W04','W05'):self.assertEqual(cutaway_wall_height(walls[wid],MODEL,view,p),1250)
+        for wid in ('W01','W04'):self.assertEqual(cutaway_wall_height(walls[wid],MODEL,view,p),460)
+        self.assertEqual(cutaway_wall_height(walls['W05'],MODEL,view,p),1250)
         reverse={'location':[-17,17,20]}
         for wid in ('W01','W04'):self.assertEqual(cutaway_wall_height(walls[wid],MODEL,reverse,p),2700)
-        for wid in ('W02','W03','W05'):self.assertEqual(cutaway_wall_height(walls[wid],MODEL,reverse,p),1250)
+        for wid in ('W02','W03'):self.assertEqual(cutaway_wall_height(walls[wid],MODEL,reverse,p),460)
+        self.assertEqual(cutaway_wall_height(walls['W05'],MODEL,reverse,p),1250)
     def test_cutaway_respects_actual_wall_height(self):
         wall=copy.deepcopy(MODEL['walls'][1]);wall['height']=700
         self.assertEqual(cutaway_wall_height(wall,MODEL,{'location':[17,-17,20]},presentation_settings(STYLES['white-minimal'])),700)

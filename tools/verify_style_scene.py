@@ -22,6 +22,10 @@ for obj in bpy.context.scene.objects:
     if expected:assert obj.get('asset_id')==expected
 assert seen==set(items),(set(items)-seen)
 for role,profile in manifest['material_profiles'].items():
+    # Blender removes unused material slots when saving, e.g. v7 omits automatic plants.
+    if role not in bpy.data.materials:
+        assert not any(o.get('material_role')==role for o in bpy.context.scene.objects),role
+        continue
     material=bpy.data.materials[role]
     bsdf=material.node_tree.nodes.get('Principled BSDF')
     assert abs(bsdf.inputs['Roughness'].default_value-profile['roughness'])<1e-5
@@ -37,7 +41,13 @@ if manifest.get('presentation',{}).get('material_mode')=='clay':
         if obj.get('object_id') in items:
             for mat in obj.data.materials:
                 assert mat['texture_kind']=='plain',(obj.name,'texture leak')
-                if obj.get('material_role')=='detail':
+                palette=manifest['style']['preset']['colors']
+                if manifest['style']['preset']['version']>=7:
+                    color=palette[mat.name]
+                    rgb=[int(color[i:i+2],16)/255 for i in (1,3,5)]
+                    expected=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in rgb]
+                    assert all(abs(a-b)<1e-5 for a,b in zip(mat.diffuse_color,expected)),obj.name
+                elif obj.get('material_role')=='detail':
                     assert mat.name=='detail' and max(mat.diffuse_color[:3])-min(mat.diffuse_color[:3])<.2
                 else:assert min(mat.diffuse_color[:3])>.6,(obj.name,'dark material leak')
                 assert mat.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value==0
@@ -73,9 +83,15 @@ if manifest.get('presentation',{}).get('material_mode')=='clay':
             assert bpy.data.materials['Presentation glazing'].node_tree.nodes['Principled BSDF'].inputs['Transmission Weight'].default_value>.9
             lamps=[d for d in detail_map.values() if d['asset_id']=='living-floor-lamp']
             for lamp in lamps:assert bpy.data.lights.get('Warm floor lamp '+lamp['id'])
-            assert any(o.get('part_name')=='tailored seat' for o in bpy.context.scene.objects)
-            assert any(o.get('part_name','').startswith('broad leaf ') for o in bpy.context.scene.objects)
-            print('LIVING_STUDY_VERIFIED transparent glazing, tailored cushions, broad leaves,',len(lamps),'warm lamp')
+            if 'living-tailored-sofa' in manifest['illustration_details']['refined_objects'].values():
+                assert any(o.get('part_name')=='tailored seat' for o in bpy.context.scene.objects)
+            if manifest['style']['preset']['version']>=7:
+                assert not any(d['asset_id']=='potted-plant' for d in detail_map.values())
+                hosted={o.get('opening_id') for o in bpy.data.collections['Full walls'].objects}
+                assert all(o['id'] in hosted for o in model['openings'] if o['kind'] in ('window','door','hinged','sliding'))
+            else:
+                assert any(o.get('part_name','').startswith('broad leaf ') for o in bpy.context.scene.objects)
+            print('LIVING_STUDY_VERIFIED glazing and tailored cushions,',len(lamps),'warm lamp')
     if manifest['presentation'].get('hard_edge_bevel_mm') is not None:
         maximum=manifest['presentation']['hard_edge_bevel_mm'];hard=[]
         for obj in bpy.context.scene.objects:

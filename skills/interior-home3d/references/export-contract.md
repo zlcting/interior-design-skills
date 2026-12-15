@@ -4,6 +4,8 @@
 
 `model/project.json` 使用共享契约的 mm、平面 X/Y 和竖向 Z。需要稳定 `project_id`、房间、直墙、洞口、家具以及层高；无家具或无洞口可显式给空数组。源几何须来自同一项目和版本。家具使用 `extras.object_id` 归组；墙和房间地板按源编号识别并由原生结构替代。
 
+雾蓝白模 v7 的门窗零件通过 `extras.opening_id` 与同名 `object_id` 关联原洞口。平开门（door、hinged）和推拉门（sliding）保留原类型信息，门扇、门框和把手归入该洞口的一个独立实例。剖切时通过 `--full-source` 读取全高数据，核对洞宽、高度、墙中心和底标高。旧工程没有门扇标记时保留原门洞，不根据名字补造门扇。
+
 既有表现生成器的 `WINxx frame/glazing/horizontal frame` 是该生成器确定的洞口分组，不对任意第三方命名做推断。剖切 GLB 的半截窗框须提供 `--full-source`（同源全高 GLB 或带 `Full walls` 集合的 Blender 文件）；其位置和高度必须与源洞口一致。
 
 家具部件、UV、材质、透明度和 COLOR_0 从实际网格导出，不用长方体替代缺失家具。灯光侧车必须匹配源 GLB 的真实 SHA-256，灯具 ID 对应独立模型或显式 fixtures 映射。拆分后为目标模型重写合法摘要和局部灯位，保留原亮度、色温、颜色、范围及偏移。
@@ -18,7 +20,7 @@
 
 ## 白模原生墙地材质
 
-明确 `--style white-minimal`、项目 `visualization.style_id=white-minimal` 或通过来源校验的 `white-home3d-v1` 灯光配置时，默认从同组总控的白模配色读取墙/地颜色。sRGB转换为线性sRGB后生成 `home3d.material-definition.v1`，通过标准资源目录绑定各原生墙与房间的 `materialKey`；同一角色复用资源。现有显式材质绑定优先。其他风格或未选择白模的工程不自动套用。
+明确 `--style white-minimal`、项目 `visualization.style_id=white-minimal` 或通过来源校验的 `white-home3d-v1` 灯光配置时，默认从同组总控的白模预设和材质库读取墙/地颜色及粗糙度。sRGB转换为线性sRGB后生成 `home3d.material-definition.v1`，通过标准资源目录绑定各原生墙与房间的 `materialKey`；同一角色复用资源。现有显式材质绑定优先。其他风格或未选择白模的工程不自动套用。
 
 楼板外沿由消费端依据原生房间材质绘制，包内不新增虚构的外沿材质字段。共用几何实现应让楼板侧面和墙脚露出顶面继承可解析的显式地材；多地材按实际房间多边形面积累计，选择覆盖面积最大的材质，同面积沿用房间遍历顺序，各房间地材不变。消费者须兼容 `material.standard-*`、历史业务前缀及原始材质ID，避免漏查后回退主题白色。只在没有可解析的显式地材时使用原主题。H5与小程序的渲染构建均须包含此修复；重新导入包不能更新旧客户端代码。
 

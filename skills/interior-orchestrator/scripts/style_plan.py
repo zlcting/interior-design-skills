@@ -146,9 +146,17 @@ def resolve_plan(model, style, catalog=None):
             'basic_objects':[f['id'] for f in items if f['mode']=='basic']}
     settings=presentation_settings(style)
     if settings['detail_level']=='illustrated':
+        blue=style['id']=='white-minimal' and style['version']>=7
         from white_details import refine_furniture, build_accessories
         result['furniture']=[refine_furniture(item,resolved) for item in items]
-        if settings['living_refinement']:
+        if blue:
+            from blue_clay import furnish
+            for original, item in zip(resolved['furniture'], result['furniture']):
+                if original.get('asset_id'):
+                    continue
+                if settings['living_refinement'] or item['furniture_type'] not in ('sofa','coffee_table'):
+                    furnish(item)
+        elif settings['living_refinement']:
             from living_details import refine_living
             result['furniture']=refine_living(result['furniture'])
         for item in result['furniture']:
@@ -156,7 +164,7 @@ def resolve_plan(model, style, catalog=None):
                 raise ValueError('细节使用了未定义材质角色')
         result['basic_objects']=[f['id'] for f in result['furniture'] if f['mode']=='basic']
         result['refined_objects']={f['id']:f['refinement'] for f in result['furniture'] if f.get('refinement')}
-        result['accessories']=build_accessories(resolved,result['furniture']) if settings['accessories'] else []
+        result['accessories']=build_accessories(resolved,result['furniture'],auto_decor=not blue) if settings['accessories'] else []
         if settings['living_refinement'] and settings['accessories']:
             from living_details import living_accessories
             result['accessories']=living_accessories(resolved,result['furniture'],result['accessories'])

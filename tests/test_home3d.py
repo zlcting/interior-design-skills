@@ -86,6 +86,13 @@ class StructureTests(unittest.TestCase):
         self.assertEqual(opening['kind'], 'door')
         self.assertEqual(opening['wallId'], 'wall-SOUTH')
 
+    def test_hinged_opening_preserves_source_kind(self):
+        model=project()
+        model['openings']=[dict(id='D',wall='SOUTH',kind='hinged',start=800,width=900,height=2100)]
+        door=exporter.geometry_model(model)['floors'][0]['openings'][0]
+        self.assertEqual(door['kind'],'door')
+        self.assertEqual(door['extensions'][exporter.NS]['sourceKind'],'hinged')
+
     def test_l_shaped_source_preserves_independent_rooms(self):
         scene = exporter.geometry_model(exporter.load(ROOT / 'projects/TEST-L-084/model/project.json'))
         self.assertEqual(len(scene['floors'][0]['rooms']), 6)
@@ -251,6 +258,9 @@ class BlenderTests(unittest.TestCase):
                             expected=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in rgb]
                             for a,b in zip(definition['baseColor'],expected):self.assertAlmostEqual(a,b,places=7)
                             self.assertEqual(definition['baseColor'][3],1)
+                            profiles=exporter.white_structure_materials(model,style_id='white-minimal')['roles']
+                            self.assertAlmostEqual(definition['roughness'],profiles[role]['definition']['roughness'])
+                            self.assertGreater(definition['roughness'],.75)
                     resource=next(r for r in resources.values() if r['kind']=='model')
                     definition=json.loads(z.read(resource['definitionPath']));raw=z.read(definition['file'])
                     size=struct.unpack_from('<I',raw,12)[0];doc=json.loads(raw[20:20+size])

@@ -236,6 +236,41 @@
       "texture": "plain",
       "scale": 1,
       "bump": 0
+    },
+    "clay-wall": {
+      "roughness": 0.84,
+      "metallic": 0,
+      "texture": "plain",
+      "scale": 1,
+      "bump": 0
+    },
+    "clay-floor": {
+      "roughness": 0.79,
+      "metallic": 0,
+      "texture": "plain",
+      "scale": 1,
+      "bump": 0
+    },
+    "clay-soft": {
+      "roughness": 0.93,
+      "metallic": 0,
+      "texture": "plain",
+      "scale": 1,
+      "bump": 0
+    },
+    "clay-satin": {
+      "roughness": 0.56,
+      "metallic": 0,
+      "texture": "plain",
+      "scale": 1,
+      "bump": 0
+    },
+    "clay-pane": {
+      "roughness": 0.18,
+      "metallic": 0,
+      "texture": "plain",
+      "scale": 1,
+      "bump": 0
     }
   }
 }

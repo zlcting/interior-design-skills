@@ -17,11 +17,13 @@ DEFAULTS = {
     'orthographic_margin': 1,
     'orthographic_target_lift_mm': 0,
     'background_color': None,
+    'background_highlight': None,
     'ground_plane': False,
     'foundation': False,
     'floor_joints': True,
     'cutaway_mode': 'uniform',
     'cutaway_height_mm': 1050,
+    'near_wall_height_mm': None,
     'glazing_color': None,
     'glazing_roughness': .25,
     'glazing_transmission': 0,
@@ -50,7 +52,7 @@ def presentation_settings(style):
         raise ValueError('未知 contrast')
     if p['cutaway_mode'] not in ('uniform', 'camera'):
         raise ValueError('未知 cutaway_mode')
-    for key in ('background_color', 'glazing_color'):
+    for key in ('background_color', 'background_highlight', 'glazing_color'):
         if p[key] is not None and (not isinstance(p[key], str) or not re.fullmatch(r'#[0-9A-Fa-f]{6}', p[key])):
             raise ValueError(f'无效显示颜色：{key}')
     for key in ('ground_plane', 'foundation', 'floor_joints', 'accessories', 'living_refinement'):
@@ -62,7 +64,7 @@ def presentation_settings(style):
             raise ValueError(f'无效显示参数：{key}')
     if p['living_refinement'] and p['detail_level']!='illustrated':
         raise ValueError('living_refinement 需要 illustrated 细节模式')
-    for key,lo,hi in (('hard_edge_bevel_mm',.1,20),('studio_key_strength',.1,10),('studio_key_angle',.01,1),('pixel_filter_width',.5,3)):
+    for key,lo,hi in (('near_wall_height_mm',100,4000),('hard_edge_bevel_mm',.1,20),('studio_key_strength',.1,10),('studio_key_angle',.01,1),('pixel_filter_width',.5,3)):
         value=p[key]
         if value is not None and (type(value) not in (int,float) or not math.isfinite(value) or not lo<=value<=hi):
             raise ValueError('无效清晰度参数：'+key)
@@ -88,10 +90,10 @@ def presentation_part(part,settings,material_role=None):
     limit=settings.get('hard_edge_bevel_mm') if settings else None
     role=part.get('role',material_role)
     if role=='source':role=material_role
-    if limit is None or part['shape']!='box' or role not in ('wall','floor','wood','metal','stone','detail','glazing'):
+    if limit is None or part['shape']!='box' or role not in ('wall','floor','wood','metal','stone','detail','glazing','door','trim','window_frame','cabinet','tabletop'):
         return part
     result=copy.deepcopy(part)
-    result['radius']=min(result.get('radius',0),limit*4)
+    if role!='tabletop':result['radius']=min(result.get('radius',0),limit*4)
     result['bevel_mm']=min(result.get('bevel_mm',8),limit)
     result['hard_edge_applied']=True
     return result
@@ -113,6 +115,8 @@ def cutaway_wall_height(wall, model, camera, settings):
         far=(mid>=y+d and cy<y+d/2) or (mid<=y and cy>=y+d/2)
     else:
         far=(mid>=x+w and cx<x+w/2) or (mid<=x and cx>=x+w/2)
+    if exterior and not far and settings.get('near_wall_height_mm') is not None:
+        return min(low,settings['near_wall_height_mm'])
     return full if exterior and far else low
 
 

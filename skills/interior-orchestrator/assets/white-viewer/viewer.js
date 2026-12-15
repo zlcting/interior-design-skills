@@ -2,7 +2,15 @@
 'use strict';
 const c=JSON.parse(document.getElementById('white-config').textContent),E=window.JDSF_ENGINE,canvas=document.querySelector('canvas'),stage=document.getElementById('stage');
 const renderer=new E.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true}),scene=new E.Scene(),camera=new E.OrthographicCamera(-5,5,4,-4,.05,Math.max(160,c.shadows.frustum.far*2)),controls=new E.OrbitControls(camera,canvas),studio=WhiteStudio.create(E,renderer,scene,c);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.49;controls.minZoom=.5;controls.maxZoom=4;
+if(c.studio.backgroundHighlight){
+ const backdrop=document.createElement('canvas');backdrop.width=backdrop.height=512;
+ const ctx=backdrop.getContext('2d'),gradient=ctx.createLinearGradient(320,408,512,0);
+ gradient.addColorStop(0,c.studio.background);gradient.addColorStop(1,c.studio.backgroundHighlight);
+ ctx.fillStyle=gradient;ctx.fillRect(0,0,512,512);
+ scene.background=new E.Texture(backdrop);scene.background.colorSpace=E.SRGBColorSpace;scene.background.needsUpdate=true;
+}else{
 const ground=new E.Mesh(new E.PlaneGeometry(Math.max(...c.boundsM.slice(2))*10,Math.max(...c.boundsM.slice(2))*10),new E.MeshStandardMaterial({color:c.studio.ground,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.set(...c.studio.groundPosition);ground.receiveShadow=true;scene.add(ground);
+}
 let active=c.defaultView;function resize(){const w=stage.clientWidth,h=stage.clientHeight,ref=c.views[active].width,v=Math.max(ref/c.camera.aspectReference,ref*.8/(w/h));renderer.setSize(w,h,false);camera.left=-v*w/h/2;camera.right=-camera.left;camera.top=v/2;camera.bottom=-v/2;camera.updateProjectionMatrix();}
 function focus(id){active=id;const v=c.views[id];controls.enableDamping=false;controls.update();camera.position.set(...v.position);controls.target.set(...v.target);camera.zoom=1;resize();controls.update();controls.enableDamping=true;document.getElementById('view').textContent=v.name;document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===id)));}
 for(const [id,v]of Object.entries(c.views)){const b=document.createElement('button');b.textContent=v.name;b.dataset.view=id;b.onclick=()=>focus(id);document.getElementById('views').appendChild(b);}

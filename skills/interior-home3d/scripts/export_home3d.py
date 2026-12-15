@@ -83,7 +83,7 @@ def geometry_model(model):
         width = finite(opening.get('width'), 'opening width', True)
         sill = finite(opening.get('sill', 0), 'opening sill')
         h = finite(opening.get('height'), 'opening height', True)
-        if opening.get('kind') not in ['door', 'sliding', 'window'] or offset < -0.001 or offset + width > wall['end'] - wall['start'] + 0.001 or sill < 0:
+        if opening.get('kind') not in ['door', 'hinged', 'sliding', 'window'] or offset < -0.001 or offset + width > wall['end'] - wall['start'] + 0.001 or sill < 0:
             raise ValueError('Invalid opening placement: ' + opening['id'])
         floor['openings'].append({'id': 'opening-' + identity(opening['id']), 'wallId': 'wall-' + identity(wall['id']),
             'kind': 'window' if opening['kind'] == 'window' else 'door', 'offset': (max(0, offset) + width / 2) / 1000, 'width': width / 1000,
@@ -192,7 +192,7 @@ def main():
     parser.add_argument('--style', choices=['white-minimal'], help='Explicitly bind native wall/floor materials from the white-model palette')
     parser.add_argument('--rendering', type=Path, help='Complete rendering v1 authoring template; rebinds to the exported project')
     parser.add_argument('--rendering-assets', type=Path, help='Environment asset root for --rendering; defaults to the template directory')
-    parser.add_argument('--full-source', type=Path, help='Same-source full-height .blend or .glb for window frames')
+    parser.add_argument('--full-source', type=Path, help='Same-source full-height .blend or .glb for door leaves and window frames')
     parser.add_argument('--object-map', type=Path)
     parser.add_argument('--out', required=True, type=Path)
     parser.add_argument('--blender')
