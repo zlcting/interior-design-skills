@@ -4,7 +4,7 @@
   "scope": "white-minimal realtime delivery; offline rendering keeps its separate calibrated Cycles preset",
   "renderer": {"outputColorSpace":"SRGBColorSpace","toneMapping":"ACESFilmicToneMapping","exposure":0.85,"maxPixelRatio":1.6,"antialias":true},
   "studio": {
-    "background":"#7898C7","ground":"#7095D2","hemisphereSky":"#FFFFFF","hemisphereGround":"#A9BDCC","hemisphereIntensity":0.65,
+    "background":"#37588D","ground":"#37588D","backgroundHighlight":"#778FC5","hemisphereSky":"#FFFFFF","hemisphereGround":"#A9BDCC","hemisphereIntensity":0.65,
     "keyColor":"#FFFFFF","keyIntensity":1.5,"keyOffsetPerSpan":[-0.5,1.6,0.8],
     "fillColor":"#E6EFFF","fillIntensity":0.7,"fillOffsetPerSpan":[0.7,1.4,-0.4],
     "environmentIntensity":0.35,

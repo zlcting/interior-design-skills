@@ -125,6 +125,8 @@ class RenderingExportTests(unittest.TestCase):
                 m, r = json.loads(z.read('package.json')), json.loads(z.read('rendering.json'))
                 self.assertEqual(m['entries']['rendering'], 'rendering.json')
                 self.assertEqual(r['profile']['id'], 'soft-studio-v1')
+                self.assertEqual(r['background']['color'], '#37588d')
+                self.assertEqual(r['ground']['color'], '#37588d')
                 self.assertTrue(r['ground']['enabled'])
                 self.assertFalse(r['ground']['castShadow'])
                 self.assertFalse(r['ground']['receiveShadow'])

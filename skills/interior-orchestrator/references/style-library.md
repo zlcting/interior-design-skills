@@ -120,7 +120,7 @@ python3 tools/verify_style_outputs.py projects/STYLE-LAB-096 --style white-minim
 
 GLB导出时只对已标记的纯色材质暂时绕过离线接触阴影节点，将原始线性基础色写入PBR；导出后恢复原节点连接。整屋导出与Home3D逐对象拆分共用该处理，网页接触AO仍由独立烘焙步骤提供。
 
-v5为历史材质版本；新生成默认采用下述v6，已有输出保留其风格快照。全屋与客厅近景样板位于 `projects/STYLE-LAB-096/visuals/style-variants/white-minimal-gray-v5/`，样板使用1600×1200、96采样，正式默认仍为2400×1800、128采样。
+v5为历史材质版本；新生成默认采用下述v7，已有输出保留其风格快照。全屋与客厅近景样板位于 `projects/STYLE-LAB-096/visuals/style-variants/white-minimal-gray-v5/`，样板使用1600×1200、96采样，正式默认仍为2400×1800、128采样。
 
 ```bash
 python3 tools/verify_style_outputs.py projects/STYLE-LAB-096 --style white-minimal --out projects/STYLE-LAB-096/visuals/style-variants/white-minimal-gray-v5
@@ -132,11 +132,24 @@ python3 tools/verify_style_outputs.py projects/STYLE-LAB-096 --style white-minim
 
 代表全屋与客厅样板保存在 `projects/STYLE-LAB-096/visuals/style-variants/white-minimal-gray-v6/`，1600×1200、96采样；v5样板保留为历史记录。新Home3D包核对每个房间的floor材质、保存往返和实际页面，同灯光同机位比较地面，不能仅以包内色值存在作为视觉通过。
 
-当前样板校验：
+历史样板校验：
 
 ```bash
-python3 tools/verify_style_outputs.py projects/STYLE-LAB-096 --style white-minimal --out projects/STYLE-LAB-096/visuals/style-variants/white-minimal-gray-v6 --require-current
+python3 tools/verify_style_outputs.py projects/STYLE-LAB-096 --style white-minimal --out projects/STYLE-LAB-096/visuals/style-variants/white-minimal-gray-v6
 ```
+
+<a id="blue-clay-v7"></a>
+### 白模 v7 · 雾蓝哑光
+
+选择 `white-minimal` 和精细家具时，使用 `blue_clay.py`。从 `style-presets.json` 获取颜色与表面角色，从 `furniture-catalog.json` 获取粗糙度。参考图只确定造型和色调，保留项目尺寸、朝向、显式选款和原材料清单。基础模式仍可单独选择。
+
+- 深蓝背景向右上方渐亮。墙面用浅雾蓝，保持亮墙顶与略暗侧面。地面连续、无拼缝，比家具暗。保留角落接触阴影和灯具局部暖光。
+- 沙发采用方扶手、低座、分段同色软垫。床用低床架、薄床头板、一体床罩和双软枕。避免大面积白色床品、跳色抱枕和强反光。
+- 柜体采用无拉手平板、窄分缝和内收踢脚。餐桌、书桌及茶几采用圆角薄台面和四支圆腿。餐椅采用软座、圆角靠背和细腿。默认保持台面清爽。
+- 平开门配灰蓝门扇、浅门套与短把手，推拉门用双扇及竖拉手。窗用深蓝灰窄框、中梃和浅青透光玻璃，淋浴玻璃保留透明。近侧外墙仅在轴测预览中降低，全高源保留真实洞口。
+- 家电沿用已有源对象，本预设不新增家电选型或设备状态。后续按独立设备包导入并核对占位对象，避免重复。
+
+用 `--view axon,living-detail` 核对有客厅组合的项目。换户型时沿用实际相机和家具类型。导出 Home3D 时同时给出同源 `interior.blend` 和经验证的实时光影配置，按[白模光影标准](white-render-standard.md)区分离线、网页与包内效果。
 
 ## 交换几何验收
 
@@ -144,7 +157,7 @@ python3 tools/verify_style_outputs.py projects/STYLE-LAB-096 --style white-minim
 
 ## 生成前的选择提示
 
-使用本流程前执行[家具精细度与风格选择](3d-selection.md)。精细任务需实际经过 `resolve_plan` 的 `refine_furniture`、`refine_living` 与 `detailed_mesh` 等适用模块，并记录解析结果；仅标注white-minimal或修复导出倒角不能替代精细模型。既有明确选择说明沿用，不重复询问。
+使用本流程前执行[家具精细度与风格选择](3d-selection.md)。精细任务需实际经过 `resolve_plan` 的 `refine_furniture`、v7 的 `blue_clay.furnish`（旧版为 `refine_living`）与 `detailed_mesh` 等适用模块，并记录解析结果；仅标注white-minimal或修复导出倒角不能替代精细模型。既有明确选择说明沿用，不重复询问。
 
 ## 白模网页的稳定光影
 

@@ -185,6 +185,13 @@ def render_style(project,source_text,plan,catalog,args,out):
             transparent=nodes.new('ShaderNodeBsdfTransparent');path=nodes.new('ShaderNodeLightPath');mix=nodes.new('ShaderNodeMixShader')
             links.new(path.outputs['Is Shadow Ray'],mix.inputs[0]);links.new(bsdf.outputs['BSDF'],mix.inputs[1]);links.new(transparent.outputs[0],mix.inputs[2]);links.new(mix.outputs[0],nodes.get('Material Output').inputs['Surface'])
     roles['glazing']=glazing
+    blue = style['id']=='white-minimal' and style['version']>=7
+    if blue:
+        # Thin cyan panes retain a sky tint against dark backdrops. Showers stay clear.
+        pane=roles['window_pane'].node_tree.nodes['Principled BSDF']
+        pane.inputs['Transmission Weight'].default_value=.62
+        pane.inputs['Emission Color'].default_value=(*linear(style['colors']['window_pane']),1)
+        pane.inputs['Emission Strength'].default_value=.56
     views=m.get('visualization',{}).get('cameras')
     if not views:raise ValueError('风格渲染需要 visualization.cameras；不要沿用其他户型相机')
     views=presentation_views(plan)
@@ -250,6 +257,17 @@ def render_style(project,source_text,plan,catalog,args,out):
         window_sets += [(key,col) for key,col in cut_sets.items() if key!='default']
     for key,collection in window_sets:
         for opening in m['openings']:
+            if blue and opening['kind'] in ('window','door','hinged','sliding'):
+                from blue_clay import opening_parts
+                wall=next(w for w in m['walls'] if w['id']==opening['wall'])
+                horizontal=wall['axis']=='x'
+                rect=[opening['start'],wall['at'],opening['width'],wall['thickness']]
+                if not horizontal:rect=[rect[1],rect[0],rect[3],rect[2]]
+                item={'id':opening['id'],'rect':rect,'facing':'south' if horizontal else 'east'}
+                for piece in opening_parts(opening,wall,cut_heights[key][wall['id']]):
+                    obj=mesh_part(item,piece,roles[piece['role']],collection,presentation)
+                    obj['opening_id']=opening['id']
+                continue
             if opening['kind']!='window':continue
             wall=next(w for w in m['walls'] if w['id']==opening['wall']);a=opening['start'];length=opening['width'];at=wall['at']
             height=min(opening['sill']+opening['height'],cut_heights[key][wall['id']])-opening['sill']
@@ -269,7 +287,28 @@ def render_style(project,source_text,plan,catalog,args,out):
         block('Presentation foundation',[ex-220,ey-220,ew+440,ed+440],-220,180,roles['wall'],radius=8)
     if presentation['ground_plane']:
         ground=make_material('Presentation background',presentation['background_color'] or '#808894',catalog['material_profiles']['plain'])
-        block('Presentation ground',[ex-50000,ey-50000,ew+100000,ed+100000],-231,1,ground,environment)
+        if presentation['background_highlight']:
+            # Window coordinates keep the diagonal gradient fixed as the camera rotates.
+            tree=ground.node_tree
+            coord=tree.nodes.new('ShaderNodeTexCoord')
+            dot=tree.nodes.new('ShaderNodeVectorMath');dot.operation='DOT_PRODUCT'
+            dot.inputs[1].default_value=(.32,.68,0)
+            ramp=tree.nodes.new('ShaderNodeValToRGB')
+            for stop,position,color in zip(ramp.color_ramp.elements,(.32,1),('background_color','background_highlight')):
+                stop.position=position
+                # Compensate the AgX blue shift on the camera-only backdrop.
+                r,g,b=linear(presentation[color])
+                stop.color=(r+.018,g*.94,b*1.04,1)
+            emission=tree.nodes.new('ShaderNodeEmission')
+            tree.links.new(coord.outputs['Window'],dot.inputs[0])
+            tree.links.new(dot.outputs['Value'],ramp.inputs[0])
+            tree.links.new(ramp.outputs[0],emission.inputs[0])
+            tree.links.new(emission.outputs[0],tree.nodes['Material Output'].inputs['Surface'])
+            ground.cycles.emission_sampling='NONE'
+        backdrop=block('Presentation ground',[ex-50000,ey-50000,ew+100000,ed+100000],-231,1,ground,environment)
+        if presentation['background_highlight']:
+            backdrop.visible_diffuse=False
+            backdrop.visible_glossy=False
     if presentation['lighting_rig']=='studio':
         # Directional key avoids the distance-related dark gradient on a large blue ground.
         scene.world.node_tree.nodes['Background'].inputs[0].default_value=(.72,.77,.86,1)
@@ -284,7 +323,9 @@ def render_style(project,source_text,plan,catalog,args,out):
             for detail in plan.get('accessories',[]):
                 if 'light' not in detail:continue
                 light=detail['light'];x,y,w,d=detail['rect'];lx=(x+w/2)/1000;ly=(y+d/2)/1000
-                area('Warm floor lamp '+detail['id'],(lx,ly,light['z_mm']/1000),light['energy_w'],light['size_mm']/1000,(lx,ly,0),warm_rgb(light['cct_k']))
+                tint=warm_rgb(light['cct_k'])
+                if blue:tint=tuple(channel**2.2 for channel in tint)
+                area('Warm floor lamp '+detail['id'],(lx,ly,light['z_mm']/1000),light['energy_w'],light['size_mm']/1000,(lx,ly,0),tint)
         for light in plan['pendants']:
             x,y=light['xy'];z=light['z_mm']
             area('Warm pendant '+light['id'],(x/1000,y/1000,(z+30)/1000),12,.18,(x/1000,y/1000,0),warm_rgb(3000))
@@ -309,7 +350,7 @@ def render_style(project,source_text,plan,catalog,args,out):
                        'applied_forms':{i['id']:i['asset_id'] for i in plan['furniture'] if i['mode']=='styled'},
                        'applied_pendants':{i['id']:i['asset_id'] for i in plan['pendants']},'basic_objects':plan['basic_objects']},
               'material_profiles':{r:catalog['material_profiles'][p] for r,p in style['surfaces'].items()},
-              'generator_sha256':{f:hashlib.sha256((Path(__file__).parent/f).read_bytes()).hexdigest() for f in ('style_renderer.py','furniture_library.py','style_plan.py','style_library.py','style_presentation.py','white_details.py','living_details.py','illustration_meshes.py','exchange_validation.py','mesh_normals.py')},
+              'generator_sha256':{f:hashlib.sha256((Path(__file__).parent/f).read_bytes()).hexdigest() for f in ('style_renderer.py','furniture_library.py','style_plan.py','style_library.py','style_presentation.py','white_details.py','blue_clay.py','living_details.py','illustration_meshes.py','exchange_validation.py','mesh_normals.py')},
               'presentation':presentation,'cutaway_wall_heights':cut_heights,
               'illustration_details':{'refined_objects':plan.get('refined_objects',{}),'accessories':plan.get('accessories',[])}}
     if style.get('presentation'):

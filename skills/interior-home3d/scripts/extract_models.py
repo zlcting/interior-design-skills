@@ -22,7 +22,8 @@ source_items = {v['id']: v for v in model['furniture']}
 source_items.update({v['id']: v for v in model.get('lights', [])})
 walls = {v['id'] for v in model['walls']}
 rooms = {v['id'] for v in model['rooms']}
-windows = {v['id']: v for v in model['openings'] if v['kind'] == 'window'}
+openings = {v['id']: v for v in model['openings']}
+windows = {key: v for key, v in openings.items() if v['kind'] == 'window'}
 node_owners = job['mapping'].get('nodeOwners', {})
 objects_meta = job['mapping'].get('objects', {})
 records = []
@@ -50,21 +51,25 @@ def window_owner(value):
     return next((key for key in windows if value == key or value.startswith(key + ' ')), None)
 
 
-def collect(full_windows=False):
+def collect(full_openings=False):
     groups = {}
-    is_blend = Path(job['fullSource'] if full_windows else job['geometry']).suffix.lower() == '.blend'
+    is_blend = Path(job['fullSource'] if full_openings else job['geometry']).suffix.lower() == '.blend'
     for obj in list(bpy.context.scene.objects):
         if obj.type != 'MESH':
             continue
         value = owner(obj)
-        window = window_owner(value)
-        if full_windows:
-            if not window or is_blend and not any(c.name.startswith('Full walls') for c in obj.users_collection):
+        # Only generator-tagged door leaves belong to openings. Legacy bare doors stay bare.
+        hosted = obj.get('opening_id')
+        if hosted is not None and (hosted not in openings or hosted != value):
+            raise ValueError('OPENING_MAPPING_MISMATCH: ' + value)
+        host = hosted or window_owner(value)
+        if full_openings:
+            if not host or is_blend and not any(c.name.startswith('Full walls') for c in obj.users_collection):
                 continue
-            groups.setdefault(window, []).append(obj)
-        elif window:
+            groups.setdefault(host, []).append(obj)
+        elif host:
             if not is_blend or any(c.name.startswith('Full walls') for c in obj.users_collection):
-                groups.setdefault('window:' + window, []).append(obj)
+                groups.setdefault('opening:' + host, []).append(obj)
         elif value in walls or value in {r + ' floor' for r in rooms} or value in ['floor joint', 'tile joint', 'Presentation foundation']:
             skipped.append({'node': obj.name, 'sourceId': value, 'reason': 'native-architecture'})
         else:
@@ -148,7 +153,7 @@ def export_group(key, objects, opening=None):
         'rotation': [0, math.sin(angle / 2), 0, math.cos(angle / 2)],
         'sourceWorldBounds': {'min': [low[0], low[2], -high[1]], 'max': [high[0], high[2], -low[1]]},
         'geometryVerification': verification, 'colorPrimitives': color_count, 'embeddedLights': len(light_copies),
-        'openingId': opening, 'sourceWindowHeightM': (windows[opening]['height'] / 1000 if opening else None)}
+        'openingId': opening, 'sourceWindowHeightM': (windows[opening]['height'] / 1000 if opening in windows else None)}
     records.append(record)
     for clone in light_copies:
         data = clone.data
@@ -186,22 +191,30 @@ for light in source_lights:
         raise ValueError('Unsupported portable light type: ' + light.name)
     light_groups.setdefault(logical, []).append(light)
 for key in sorted(groups):
-    if not key.startswith('window:'):
+    if not key.startswith('opening:'):
         export_group(key, groups[key])
-if windows:
+hosted_ids = set(windows) | {key[8:] for key in groups if key.startswith('opening:')}
+if hosted_ids or (openings and job.get('fullSource')):
     if job.get('fullSource'):
         read_scene(job['fullSource'])
         frame_groups = collect(True)
+        hosted_ids.update(frame_groups)
     else:
-        frame_groups = {key[7:]: values for key, values in groups.items() if key.startswith('window:')}
-    for key, opening in windows.items():
+        frame_groups = {key[8:]: values for key, values in groups.items() if key.startswith('opening:')}
+    for key, opening in openings.items():
+        if key not in hosted_ids:
+            continue
         items = frame_groups.get(key, [])
         if not items or abs(frame_height(items) - opening['height'] / 1000) > 0.002:
-            raise ValueError('FULL_HEIGHT_WINDOW_REQUIRED: ' + key + '; provide --full-source from the same project')
+            kind = 'WINDOW' if key in windows else 'DOOR'
+            raise ValueError('FULL_HEIGHT_' + kind + '_REQUIRED: ' + key + '; provide --full-source from the same project')
         ps = points(items)
         bounds = [[min(p[i] for p in ps), max(p[i] for p in ps)] for i in range(3)]
         wall = next(w for w in model['walls'] if w['id'] == opening['wall'])
         center = [opening['start'] + opening['width'] / 2, wall['at'] + wall['thickness'] / 2] if wall['axis'] == 'x' else [wall['at'] + wall['thickness'] / 2, opening['start'] + opening['width'] / 2]
+        axis = 0 if wall['axis'] == 'x' else 1
+        if items[0].get('opening_id') and abs(bounds[axis][1]-bounds[axis][0]-opening['width']/1000) > .002:
+            raise ValueError('FULL_SOURCE_WIDTH_MISMATCH: ' + key)
         if any(abs((bounds[i][0] + bounds[i][1]) / 2 - center[i] / 1000) > .002 for i in range(2)):
             raise ValueError('FULL_SOURCE_POSITION_MISMATCH: ' + key)
         if abs(bounds[2][0] - opening.get('sill', 0) / 1000) > .002:

@@ -63,7 +63,7 @@ def refine_furniture(item, model):
     return item
 
 
-def build_accessories(model, furniture):
+def build_accessories(model, furniture, auto_decor=True):
     """Decor and equipment details are explicit presentation objects, not approved model additions."""
     accessories=[]
     def asset(aid,kind,rect,height,parts,**metadata):
@@ -72,7 +72,7 @@ def build_accessories(model, furniture):
     # Two small plants sit within existing table/cabinet surfaces, never in a circulation route.
     supports=[f for f in furniture if f['furniture_type']=='coffee_table'][:1]
     supports += [f for f in furniture if f['furniture_type']=='cabinet_front' and 700<=f['height_mm']<=1000 and min(f['rect'][2:])>=400][:1]
-    for f in supports:
+    for f in (supports if auto_decor else []):
         x,y,w,d=f['rect'];size=min(260,w*.4,d*.4);z=f['height_mm'];pieces=[]
         pieces.append(part('ceramic pot',[size*.22,size*.22,size*.56,size*.56],z,size*.55,'shade','cone',top_ratio=1.18))
         pieces.append(part('soil',[size*.27,size*.27,size*.46,size*.46],z+size*.54,size*.02,'soil','oval'))
@@ -99,7 +99,7 @@ def build_accessories(model, furniture):
             x,y,a,b=f['rect'];w,d=(b,a) if f['facing'] in ('east','west') else (a,b);z=f['height_mm']
             pieces=[part('basin shell',[w*.16,d*.08,w*.68,d*.74],z,100,'shade','oval'),part('basin inset',[w*.23,d*.15,w*.54,d*.56],z+95,3,'metal','oval')]
             asset('DETAIL-'+f['id'],'vanity-basin',f['rect'],z+110,pieces,source_object=f['id'],facing=f['facing'])
-        if f.get('name') in ('电视矮柜','电视柜'):
+        if auto_decor and f.get('name') in ('电视矮柜','电视柜'):
             x,y,a,b=f['rect'];room=next((r for r in model['rooms'] if r['id']==f.get('room')),None)
             facing=f['facing']
             if room:

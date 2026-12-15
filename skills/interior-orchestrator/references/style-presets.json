@@ -148,28 +148,38 @@
     {
       "id": "white-minimal",
       "name": "极简白模",
-      "version": 6,
-      "description": "白模建筑轴测：较深的蓝灰墙体与家具、分层哑光材质、蓝色背景与通透玻璃，保留明亮灯罩和局部暖光。",
+      "version": 7,
+      "description": "雾蓝墙、深蓝灰地面和柔和蓝色背景，搭配同色系哑光家具、浅青窗与局部暖灯。",
       "colors": {
-        "wall": "#ABB5C5",
-        "floor": "#8C99AC",
-        "wood": "#AEB9C9",
-        "upholstery": "#BAC2CD",
-        "metal": "#939FB1",
-        "accent": "#A0ACBD",
-        "stone": "#BDC5D0",
+        "wall": "#AFCBF4",
+        "floor": "#647EA4",
+        "wood": "#839EC4",
+        "upholstery": "#91ADD3",
+        "metal": "#637FA5",
+        "accent": "#7792B7",
+        "stone": "#91A9CB",
         "shade": "#FAF9F6",
-        "detail": "#697584",
-        "foliage": "#5D7047",
-        "soil": "#554A3D",
-        "warm_glow": "#FFF0CC",
-        "lamp_shade": "#FFF1D7"
+        "detail": "#4C6383",
+        "foliage": "#748FAE",
+        "soil": "#546984",
+        "warm_glow": "#FFCF88",
+        "lamp_shade": "#FFE1AD",
+        "door": "#7895BC",
+        "trim": "#BCD5FA",
+        "window_frame": "#526F96",
+        "window_pane": "#73D4FF",
+        "bedding": "#93AFD7",
+        "tabletop": "#8DA9D0",
+        "cabinet": "#819DC3"
       },
       "materials": {
-        "floor": "连续中灰蓝哑光白模地面",
-        "wood": "统一蓝灰哑光白模面",
-        "upholstery": "浅蓝灰哑光软体",
-        "metal": "中灰哑光面"
+        "floor": "连续深蓝灰哑光面",
+        "wood": "灰蓝平板烤漆",
+        "upholstery": "蓝灰细绒软包",
+        "metal": "深蓝灰哑光喷涂",
+        "wall": "雾蓝哑光涂层",
+        "window_pane": "浅青透光玻璃",
+        "door": "灰蓝平板门"
       },
       "forms": {
         "sofa": "low-wide-modular",
@@ -185,27 +195,34 @@
         "密集地板拼缝"
       ],
       "surfaces": {
-        "wall": "plain",
-        "floor": "plain",
+        "wall": "clay-wall",
+        "floor": "clay-floor",
         "wood": "plain",
-        "upholstery": "plain",
+        "upholstery": "clay-soft",
         "metal": "plain",
-        "accent": "plain",
+        "accent": "clay-soft",
         "stone": "plain",
         "shade": "plain",
         "detail": "plain",
         "foliage": "plain",
         "soil": "plain",
         "warm_glow": "plain",
-        "lamp_shade": "plain"
+        "lamp_shade": "plain",
+        "door": "plain",
+        "trim": "plain",
+        "window_frame": "plain",
+        "window_pane": "clay-pane",
+        "bedding": "clay-soft",
+        "tabletop": "clay-satin",
+        "cabinet": "clay-satin"
       },
       "lighting": {
         "cct_k": 5500,
-        "ambient_strength": 0.36
+        "ambient_strength": 0.56
       },
       "presentation": {
         "material_mode": "clay",
-        "background_color": "#7095D2",
+        "background_color": "#37588D",
         "ground_plane": true,
         "foundation": true,
         "floor_joints": false,
@@ -226,12 +243,14 @@
         "aspect_ratio": 1.3333333333333333,
         "living_refinement": true,
         "hard_edge_bevel_mm": 1.2,
-        "studio_key_strength": 1.95,
-        "studio_key_angle": 0.18,
-        "studio_fill_scale": 0.55,
+        "studio_key_strength": 1.58,
+        "studio_key_angle": 0.38,
+        "studio_fill_scale": 1.05,
         "pixel_filter_width": 1.0,
         "default_render_width": 2400,
-        "default_render_samples": 128
+        "default_render_samples": 128,
+        "background_highlight": "#778FC5",
+        "near_wall_height_mm": 460
       }
     }
   ]

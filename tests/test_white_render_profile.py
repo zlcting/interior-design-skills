@@ -8,6 +8,12 @@ MODEL=json.loads((ROOT/'projects/STYLE-LAB-096/model/project.json').read_text())
 class WhiteRenderProfileTests(unittest.TestCase):
  def config(self,model=None):
   model=model or copy.deepcopy(MODEL);return build_config(model,resolve_plan(model,get_style('white-minimal')))
+ def test_background_matches_blue_clay_and_ground(self):
+  studio=self.config()['studio'];presentation=get_style('white-minimal')['presentation']
+  self.assertEqual(studio['ground'],studio['background'])
+  self.assertEqual(studio['background'],presentation['background_color'])
+  self.assertEqual(studio['backgroundHighlight'],presentation['background_highlight'])
+  self.assertNotEqual(studio['background'],studio['backgroundHighlight'])
  def test_existing_home3d_lighting_calibration_is_retained(self):
   c=self.config();self.assertEqual(c['renderer']['exposure'],.85);self.assertEqual(c['studio']['keyIntensity'],1.5);self.assertEqual(c['studio']['fillIntensity'],.7);self.assertEqual(c['shadows']['mapSize'],2048);self.assertEqual(c['contactAO']['samples'],12)
  def test_translated_negative_project_moves_rig_and_cameras_together(self):
